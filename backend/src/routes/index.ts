@@ -1,0 +1,27 @@
+import { Router } from 'express';
+import { db } from '../config/db';
+import { adminRouter } from '../modules/admin/admin.routes';
+import { authRouter } from '../modules/auth/auth.routes';
+import { doctorRouter } from '../modules/doctors/doctors.routes';
+import { notificationsRouter } from '../modules/notifications/notifications.routes';
+import { patientsRouter } from '../modules/patients/patients.routes';
+
+export const apiV1Router = Router();
+
+apiV1Router.get('/health', async (_req, res) => {
+  try {
+    await db.raw('SELECT 1');
+    res.json({ success: true, data: { status: 'ok', db: 'connected' } });
+  } catch {
+    res.status(503).json({
+      success: false,
+      error: { code: 'DB_UNAVAILABLE', message: 'Database connection check failed' },
+    });
+  }
+});
+
+apiV1Router.use('/auth', authRouter);
+apiV1Router.use('/patients', patientsRouter);
+apiV1Router.use('/doctor', doctorRouter);
+apiV1Router.use('/notifications', notificationsRouter);
+apiV1Router.use('/admin', adminRouter);
