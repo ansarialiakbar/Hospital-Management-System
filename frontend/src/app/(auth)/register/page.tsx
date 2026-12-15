@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ApiClientError } from '@/lib/api-client';
@@ -12,8 +12,13 @@ function RegisterFormContent() {
   const searchParams = useSearchParams();
   const { setSession } = useAuth();
 
-  const initialRole = searchParams.get('role') === 'doctor' ? 'DOCTOR' : 'PATIENT';
-  const [role, setRole] = useState<'PATIENT' | 'DOCTOR'>(initialRole);
+  const [role, setRole] = useState<'PATIENT' | 'DOCTOR'>('PATIENT');
+
+  useEffect(() => {
+    if (searchParams.get('role') === 'doctor') {
+      setRole('DOCTOR');
+    }
+  }, [searchParams]);
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');

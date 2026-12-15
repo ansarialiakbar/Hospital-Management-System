@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Calendar, Clock, MapPin, Stethoscope } from 'lucide-react';
 import type { PatientAppointmentItem } from '@hms/shared';
 import {
@@ -18,9 +18,14 @@ interface AppointmentCardProps {
 
 export function AppointmentCard({ appointment, onCancel, onReschedule }: AppointmentCardProps) {
   const statusMeta = getAppointmentStatusMeta(appointment.status);
+  const [isFuture, setIsFuture] = useState(false);
+
+  useEffect(() => {
+    setIsFuture(new Date(appointment.scheduledStartUtc).getTime() > Date.now());
+  }, [appointment.scheduledStartUtc]);
+
   const canModify =
-    (appointment.status === 'CONFIRMED' || appointment.status === 'PENDING_PAYMENT') &&
-    new Date(appointment.scheduledStartUtc).getTime() > Date.now();
+    (appointment.status === 'CONFIRMED' || appointment.status === 'PENDING_PAYMENT') && isFuture;
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-slate-300">

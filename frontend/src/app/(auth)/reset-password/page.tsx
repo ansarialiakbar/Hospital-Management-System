@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { ApiClientError } from '@/lib/api-client';
@@ -10,7 +10,13 @@ function ResetPasswordContent() {
   const searchParams = useSearchParams();
   const tokenFromUrl = searchParams.get('token') ?? '';
 
-  const [token, setToken] = useState(tokenFromUrl);
+  const [token, setToken] = useState('');
+
+  useEffect(() => {
+    if (tokenFromUrl) {
+      setToken(tokenFromUrl);
+    }
+  }, [tokenFromUrl]);
   const [newPassword, setNewPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);

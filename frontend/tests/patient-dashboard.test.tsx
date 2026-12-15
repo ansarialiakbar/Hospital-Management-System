@@ -158,7 +158,8 @@ describe('Patient Dashboard UI', () => {
     render(<PatientAppointmentsPage />);
 
     expect(await screen.findByText('HMS-2026-002')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Cancel Appointment'));
+    const cancelBtn = await screen.findByText('Cancel Appointment');
+    fireEvent.click(cancelBtn);
     expect(screen.getByText('Confirm Cancellation')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Keep Appointment'));
