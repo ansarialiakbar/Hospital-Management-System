@@ -116,6 +116,10 @@ export class DoctorsService {
     return doctorsRepository.listDoctorAppointments(doctor.id, doctor.timezone, query);
   }
 
+  async listPublicLocations(): Promise<Array<{ city: string; state: string }>> {
+    return doctorsRepository.listPublicLocations();
+  }
+
   async listPublicDoctors(
     query: PublicDoctorsQueryInput,
   ): Promise<PaginatedResponse<PublicDoctorSummary>> {

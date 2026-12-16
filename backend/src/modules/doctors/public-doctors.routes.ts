@@ -10,6 +10,11 @@ publicDoctorsRouter.get(
 );
 
 publicDoctorsRouter.get(
+  '/locations',
+  asyncHandler((req, res) => publicDoctorsController.listLocations(req, res)),
+);
+
+publicDoctorsRouter.get(
   '/',
   asyncHandler((req, res) => publicDoctorsController.listDoctors(req, res)),
 );

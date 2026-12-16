@@ -2,8 +2,11 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 import IORedis from 'ioredis';
 import knex from 'knex';
+import pg from 'pg';
 import pino from 'pino';
 import { z } from 'zod';
+
+pg.types.setTypeParser(1082, (val: string) => val);
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 

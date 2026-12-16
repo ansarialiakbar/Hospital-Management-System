@@ -43,13 +43,50 @@ export const doctorAppointmentsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(10),
 });
 
-export const publicDoctorsQuerySchema = z.object({
-  q: z.string().trim().max(120).optional(),
-  specialization: z.string().trim().max(120).optional(),
-  city: z.string().trim().max(100).optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(50).default(12),
-});
+export const AVAILABILITY_FILTER_OPTIONS = [
+  'any',
+  'today',
+  'next_3_days',
+  'next_7_days',
+] as const;
+
+export const DOCTOR_SORT_OPTIONS = [
+  'experience_desc',
+  'fee_asc',
+  'fee_desc',
+  'next_available',
+] as const;
+
+export const publicDoctorsQuerySchema = z
+  .object({
+    q: z.string().trim().max(120).optional(),
+    specialization: z.string().trim().max(120).optional(),
+    city: z.string().trim().max(100).optional(),
+    location: z.string().trim().max(120).optional(),
+    minFeePaise: z.coerce.number().int().min(0).max(10_000_000).optional(),
+    maxFeePaise: z.coerce.number().int().min(0).max(10_000_000).optional(),
+    availability: z.enum(AVAILABILITY_FILTER_OPTIONS).optional(),
+    availableDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD format')
+      .optional(),
+    sort: z.enum(DOCTOR_SORT_OPTIONS).default('experience_desc'),
+    page: z.coerce.number().int().min(1).default(1),
+    limit: z.coerce.number().int().min(1).max(50).default(12),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.minFeePaise !== undefined &&
+      data.maxFeePaise !== undefined &&
+      data.maxFeePaise < data.minFeePaise
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['maxFeePaise'],
+        message: 'Maximum fee must be greater than or equal to minimum fee',
+      });
+    }
+  });
 
 export type DoctorQualificationInput = z.infer<typeof doctorQualificationInputSchema>;
 export type DoctorSpecializationsSyncInput = z.infer<typeof doctorSpecializationsSyncSchema>;

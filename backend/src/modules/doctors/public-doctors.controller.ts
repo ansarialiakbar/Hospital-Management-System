@@ -11,6 +11,11 @@ export class PublicDoctorsController {
     sendSuccess(res, catalog.specializations);
   }
 
+  async listLocations(_req: Request, res: Response): Promise<void> {
+    const locations = await doctorsService.listPublicLocations();
+    sendSuccess(res, locations);
+  }
+
   async listDoctors(req: Request, res: Response): Promise<void> {
     const parsed = publicDoctorsQuerySchema.safeParse(req.query);
     if (!parsed.success) {

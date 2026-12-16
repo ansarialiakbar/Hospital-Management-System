@@ -1,6 +1,7 @@
 import type { Knex } from 'knex';
 import type {
   AppointmentStatus,
+  AvailableDateSummary,
   CatalogServiceItem,
   CreateDoctorServiceInput,
   DoctorAppointmentItem,
@@ -629,6 +630,51 @@ export class DoctorsRepository {
     };
   }
 
+  async listPublicLocations(): Promise<Array<{ city: string; state: string }>> {
+    const rows = await db('doctors as d')
+      .join('users as u', 'd.user_id', 'u.id')
+      .where({ 'd.approval_status': 'APPROVED', 'u.is_active': true })
+      .distinct('d.city', 'd.state')
+      .orderBy('d.city', 'asc');
+    return rows.map((r) => ({ city: r.city as string, state: r.state as string }));
+  }
+
+  async getAvailableDatesForDoctor(
+    doctorId: string,
+    isAcceptingBookings: boolean,
+    daysAhead = 30,
+  ): Promise<AvailableDateSummary[]> {
+    if (!isAcceptingBookings) return [];
+
+    const rows = await db('appointment_slots as sl')
+      .where('sl.doctor_id', doctorId)
+      .andWhere('sl.status', 'AVAILABLE')
+      .andWhere('sl.start_time_utc', '>', db.fn.now())
+      .andWhere('sl.slot_date', '<=', db.raw(`CURRENT_DATE + (? * INTERVAL '1 day')`, [daysAhead]))
+      .whereNotExists(function excludeBlockedDays() {
+        this.select(db.raw('1'))
+          .from('doctor_availability as da')
+          .whereRaw('da.doctor_id = sl.doctor_id')
+          .andWhere('da.is_active', true)
+          .whereIn('da.schedule_type', ['BLOCKED_DATE', 'HOLIDAY'])
+          .whereRaw('da.specific_date = sl.slot_date');
+      })
+      .groupBy('sl.slot_date')
+      .select<{ slot_date: Date | string; available_count: string }[]>(
+        'sl.slot_date',
+        db.raw('COUNT(sl.id) as available_count'),
+      )
+      .orderBy('sl.slot_date', 'asc');
+
+    return rows.map((r) => ({
+      date:
+        r.slot_date instanceof Date
+          ? r.slot_date.toISOString().slice(0, 10)
+          : String(r.slot_date).slice(0, 10),
+      availableCount: Number(r.available_count),
+    }));
+  }
+
   async listPublicDoctors(
     queryInput: PublicDoctorsQueryInput,
   ): Promise<PaginatedResponse<PublicDoctorSummary>> {
@@ -642,7 +688,8 @@ export class DoctorsRepository {
       baseQuery.andWhere(function searchFilter() {
         this.whereILike('d.full_name', pattern)
           .orWhereILike('d.clinic_name', pattern)
-          .orWhereILike('d.city', pattern);
+          .orWhereILike('d.city', pattern)
+          .orWhereRaw(`array_to_string(d.expertise, ' ') ILIKE ?`, [pattern]);
       });
     }
 
@@ -650,9 +697,27 @@ export class DoctorsRepository {
       baseQuery.andWhereRaw('LOWER(d.city) = LOWER(?)', [queryInput.city]);
     }
 
+    if (queryInput.location) {
+      const locPattern = `%${queryInput.location}%`;
+      baseQuery.andWhere(function locFilter() {
+        this.whereILike('d.city', locPattern)
+          .orWhereILike('d.state', locPattern)
+          .orWhereILike('d.clinic_address', locPattern)
+          .orWhereILike('d.clinic_name', locPattern);
+      });
+    }
+
+    if (queryInput.minFeePaise !== undefined) {
+      baseQuery.andWhere('d.consultation_fee_paise', '>=', queryInput.minFeePaise);
+    }
+
+    if (queryInput.maxFeePaise !== undefined) {
+      baseQuery.andWhere('d.consultation_fee_paise', '<=', queryInput.maxFeePaise);
+    }
+
     if (queryInput.specialization) {
       baseQuery.whereExists(function specFilter() {
-        this.select(1)
+        this.select(db.raw('1'))
           .from('doctor_specializations as ds')
           .join('specializations as s', 'ds.specialization_id', 's.id')
           .whereRaw('ds.doctor_id = d.id')
@@ -665,17 +730,80 @@ export class DoctorsRepository {
       });
     }
 
+    if (queryInput.availability || queryInput.availableDate) {
+      baseQuery.andWhere('d.is_accepting_bookings', true);
+      baseQuery.whereExists(function availFilter() {
+        this.select(db.raw('1'))
+          .from('appointment_slots as sl')
+          .whereRaw('sl.doctor_id = d.id')
+          .andWhere('sl.status', 'AVAILABLE')
+          .andWhere('sl.start_time_utc', '>', db.fn.now())
+          .whereNotExists(function excludeBlocked() {
+            this.select(db.raw('1'))
+              .from('doctor_availability as da')
+              .whereRaw('da.doctor_id = sl.doctor_id')
+              .andWhere('da.is_active', true)
+              .whereIn('da.schedule_type', ['BLOCKED_DATE', 'HOLIDAY'])
+              .whereRaw('da.specific_date = sl.slot_date');
+          });
+
+        if (queryInput.availableDate) {
+          this.andWhere('sl.slot_date', queryInput.availableDate);
+        } else if (queryInput.availability === 'today') {
+          this.andWhereRaw(
+            `sl.slot_date = (NOW() AT TIME ZONE COALESCE(d.timezone, 'Asia/Kolkata'))::date`,
+          );
+        } else if (queryInput.availability === 'next_3_days') {
+          this.andWhereRaw(
+            `sl.slot_date BETWEEN (NOW() AT TIME ZONE COALESCE(d.timezone, 'Asia/Kolkata'))::date AND ((NOW() AT TIME ZONE COALESCE(d.timezone, 'Asia/Kolkata'))::date + 2)`,
+          );
+        } else if (queryInput.availability === 'next_7_days') {
+          this.andWhereRaw(
+            `sl.slot_date BETWEEN (NOW() AT TIME ZONE COALESCE(d.timezone, 'Asia/Kolkata'))::date AND ((NOW() AT TIME ZONE COALESCE(d.timezone, 'Asia/Kolkata'))::date + 6)`,
+          );
+        }
+      });
+    }
+
     const countRow = await baseQuery.clone().count<{ total: string }>('d.id as total').first();
     const total = Number(countRow?.total ?? 0);
     const offset = (queryInput.page - 1) * queryInput.limit;
 
-    const doctors = await baseQuery
-      .clone()
-      .select<DoctorRecord[]>('d.*')
-      .orderBy('d.experience_years', 'desc')
-      .orderBy('d.full_name', 'asc')
-      .limit(queryInput.limit)
-      .offset(offset);
+    const listQuery = baseQuery.clone().select<DoctorRecord[]>('d.*');
+
+    switch (queryInput.sort) {
+      case 'fee_asc':
+        listQuery.orderBy('d.consultation_fee_paise', 'asc').orderBy('d.experience_years', 'desc');
+        break;
+      case 'fee_desc':
+        listQuery.orderBy('d.consultation_fee_paise', 'desc').orderBy('d.experience_years', 'desc');
+        break;
+      case 'next_available':
+        listQuery
+          .orderByRaw(
+            `CASE WHEN d.is_accepting_bookings = false THEN NULL ELSE (
+              SELECT MIN(sl.start_time_utc)
+              FROM appointment_slots sl
+              WHERE sl.doctor_id = d.id
+                AND sl.status = 'AVAILABLE'
+                AND sl.start_time_utc > NOW()
+                AND NOT EXISTS (
+                  SELECT 1 FROM doctor_availability da
+                  WHERE da.doctor_id = sl.doctor_id
+                    AND da.is_active = true
+                    AND da.schedule_type IN ('BLOCKED_DATE', 'HOLIDAY')
+                    AND da.specific_date = sl.slot_date
+                )
+            ) END ASC NULLS LAST`,
+          )
+          .orderBy('d.experience_years', 'desc');
+        break;
+      default:
+        listQuery.orderBy('d.experience_years', 'desc').orderBy('d.full_name', 'asc');
+        break;
+    }
+
+    const doctors = await listQuery.limit(queryInput.limit).offset(offset);
 
     if (doctors.length === 0) {
       return {
@@ -690,15 +818,37 @@ export class DoctorsRepository {
     }
 
     const doctorIds = doctors.map((d) => d.id);
-    const specRows = await db('doctor_specializations as ds')
-      .join('specializations as s', 'ds.specialization_id', 's.id')
-      .whereIn('ds.doctor_id', doctorIds)
-      .select<{ doctor_id: string; name: string; is_primary: boolean }[]>(
-        'ds.doctor_id',
-        's.name',
-        'ds.is_primary',
-      )
-      .orderBy('ds.is_primary', 'desc');
+    const [specRows, slotSummaryRows] = await Promise.all([
+      db('doctor_specializations as ds')
+        .join('specializations as s', 'ds.specialization_id', 's.id')
+        .whereIn('ds.doctor_id', doctorIds)
+        .select<{ doctor_id: string; name: string; is_primary: boolean }[]>(
+          'ds.doctor_id',
+          's.name',
+          'ds.is_primary',
+        )
+        .orderBy('ds.is_primary', 'desc'),
+      db('appointment_slots as sl')
+        .whereIn('sl.doctor_id', doctorIds)
+        .andWhere('sl.status', 'AVAILABLE')
+        .andWhere('sl.start_time_utc', '>', db.fn.now())
+        .whereNotExists(function excludeBlocked() {
+          this.select(db.raw('1'))
+            .from('doctor_availability as da')
+            .whereRaw('da.doctor_id = sl.doctor_id')
+            .andWhere('da.is_active', true)
+            .whereIn('da.schedule_type', ['BLOCKED_DATE', 'HOLIDAY'])
+            .whereRaw('da.specific_date = sl.slot_date');
+        })
+        .groupBy('sl.doctor_id')
+        .select<{ doctor_id: string; next_slot: Date | null; count_7d: string }[]>(
+          'sl.doctor_id',
+          db.raw('MIN(sl.start_time_utc) as next_slot'),
+          db.raw(
+            `COUNT(*) FILTER (WHERE sl.start_time_utc <= NOW() + INTERVAL '7 days') as count_7d`,
+          ),
+        ),
+    ]);
 
     const specMap = new Map<string, { primary: string | null; all: string[] }>();
     for (const row of specRows) {
@@ -710,8 +860,17 @@ export class DoctorsRepository {
       specMap.set(row.doctor_id, entry);
     }
 
+    const slotMap = new Map<string, { nextSlot: string | null; count7d: number }>();
+    for (const row of slotSummaryRows) {
+      slotMap.set(row.doctor_id, {
+        nextSlot: row.next_slot ? new Date(row.next_slot).toISOString() : null,
+        count7d: Number(row.count_7d ?? 0),
+      });
+    }
+
     const items: PublicDoctorSummary[] = doctors.map((doc) => {
       const specs = specMap.get(doc.id);
+      const avail = doc.is_accepting_bookings ? slotMap.get(doc.id) : undefined;
       return {
         id: doc.id,
         slug: doc.slug,
@@ -727,6 +886,8 @@ export class DoctorsRepository {
         city: doc.city,
         state: doc.state,
         isAcceptingBookings: doc.is_accepting_bookings,
+        nextAvailableSlotUtc: avail?.nextSlot ?? null,
+        availableSlotsNext7Days: avail?.count7d ?? 0,
       };
     });
 
@@ -750,10 +911,32 @@ export class DoctorsRepository {
 
     if (!doctor) return null;
 
-    const [qualifications, specializations, services] = await Promise.all([
+    const [qualifications, specializations, services, availableDates, nextSlotRow] = await Promise.all([
       this.listQualifications(doctor.id),
       this.listSpecializations(doctor.id),
       this.listServices(doctor.id, true),
+      this.getAvailableDatesForDoctor(doctor.id, doctor.is_accepting_bookings, 30),
+      doctor.is_accepting_bookings
+        ? db('appointment_slots as sl')
+            .where('sl.doctor_id', doctor.id)
+            .andWhere('sl.status', 'AVAILABLE')
+            .andWhere('sl.start_time_utc', '>', db.fn.now())
+            .whereNotExists(function excludeBlocked() {
+              this.select(db.raw('1'))
+                .from('doctor_availability as da')
+                .whereRaw('da.doctor_id = sl.doctor_id')
+                .andWhere('da.is_active', true)
+                .whereIn('da.schedule_type', ['BLOCKED_DATE', 'HOLIDAY'])
+                .whereRaw('da.specific_date = sl.slot_date');
+            })
+            .select(
+              db.raw('MIN(sl.start_time_utc) as next_slot'),
+              db.raw(
+                `COUNT(*) FILTER (WHERE sl.start_time_utc <= NOW() + INTERVAL '7 days') as count_7d`,
+              ),
+            )
+            .first<{ next_slot: Date | null; count_7d: string }>()
+        : Promise.resolve(undefined),
     ]);
 
     const primary = specializations.find((s) => s.isPrimary)?.name ?? specializations[0]?.name ?? null;
@@ -773,6 +956,10 @@ export class DoctorsRepository {
       city: doctor.city,
       state: doctor.state,
       isAcceptingBookings: doctor.is_accepting_bookings,
+      nextAvailableSlotUtc: nextSlotRow?.next_slot
+        ? new Date(nextSlotRow.next_slot).toISOString()
+        : null,
+      availableSlotsNext7Days: Number(nextSlotRow?.count_7d ?? 0),
       bio: doctor.bio,
       expertise: doctor.expertise ?? [],
       clinicAddress: doctor.clinic_address,
@@ -780,6 +967,7 @@ export class DoctorsRepository {
       timezone: doctor.timezone,
       qualifications,
       services,
+      availableDates,
     };
   }
 }

@@ -86,11 +86,33 @@ export const doctorService = {
   listSpecializations() {
     return apiFetch<SpecializationItem[]>('/doctors/specializations');
   },
-  listPublicDoctors(params: { q?: string; specialization?: string; city?: string; page?: number } = {}) {
+  listPublicLocations() {
+    return apiFetch<Array<{ city: string; state: string }>>('/doctors/locations');
+  },
+  listPublicDoctors(
+    params: {
+      q?: string;
+      specialization?: string;
+      city?: string;
+      location?: string;
+      minFeePaise?: number;
+      maxFeePaise?: number;
+      availability?: 'any' | 'today' | 'next_3_days' | 'next_7_days';
+      availableDate?: string;
+      sort?: 'experience_desc' | 'fee_asc' | 'fee_desc' | 'next_available';
+      page?: number;
+    } = {},
+  ) {
     const search = new URLSearchParams();
     if (params.q) search.set('q', params.q);
     if (params.specialization) search.set('specialization', params.specialization);
     if (params.city) search.set('city', params.city);
+    if (params.location) search.set('location', params.location);
+    if (params.minFeePaise !== undefined) search.set('minFeePaise', String(params.minFeePaise));
+    if (params.maxFeePaise !== undefined) search.set('maxFeePaise', String(params.maxFeePaise));
+    if (params.availability) search.set('availability', params.availability);
+    if (params.availableDate) search.set('availableDate', params.availableDate);
+    if (params.sort) search.set('sort', params.sort);
     search.set('page', String(params.page ?? 1));
     return apiFetch<PaginatedResponse<PublicDoctorSummary>>(`/doctors?${search.toString()}`);
   },

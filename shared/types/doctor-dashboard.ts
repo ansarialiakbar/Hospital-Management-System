@@ -102,6 +102,13 @@ export interface PublicDoctorSummary {
   city: string;
   state: string;
   isAcceptingBookings: boolean;
+  nextAvailableSlotUtc: string | null;
+  availableSlotsNext7Days: number;
+}
+
+export interface AvailableDateSummary {
+  date: string;
+  availableCount: number;
 }
 
 export interface PublicDoctorDetail extends PublicDoctorSummary {
@@ -112,4 +119,5 @@ export interface PublicDoctorDetail extends PublicDoctorSummary {
   timezone: string;
   qualifications: DoctorQualificationItem[];
   services: DoctorServiceItem[];
+  availableDates: AvailableDateSummary[];
 }
