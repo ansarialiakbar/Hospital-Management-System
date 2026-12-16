@@ -18,6 +18,7 @@ const DOCTOR_NAV = [
   { href: '/doctor/profile', label: 'Edit Profile' },
   { href: '/doctor/availability', label: 'Availability' },
   { href: '/doctor/appointments', label: 'Appointments' },
+  { href: '/doctor/notifications', label: 'Notifications' },
   { href: '/doctor/preview', label: 'Profile Preview' },
 ];
 

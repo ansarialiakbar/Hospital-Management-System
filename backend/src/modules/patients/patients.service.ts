@@ -17,6 +17,7 @@ import { BadRequestError, ConflictError, NotFoundError } from '../../utils/error
 import { evaluatePatientCancellationPolicy } from '../../utils/policy';
 import { dispatchNotificationJob } from '../notifications/notifications.queue';
 import { notificationsRepository } from '../notifications/notifications.repository';
+import { notificationsService } from '../notifications/notifications.service';
 import { patientsRepository } from './patients.repository';
 
 interface LockedAppointmentRow {
@@ -199,7 +200,8 @@ export class PatientsService {
       };
     });
 
-    await Promise.all(notificationIds.map((id) => dispatchNotificationJob(id)));
+    await Promise.allSettled(notificationIds.map((id) => dispatchNotificationJob(id)));
+    await notificationsService.notifyDoctorAppointmentCancelled(appointmentId, input.reason);
     return outcome;
   }
 
@@ -212,7 +214,7 @@ export class PatientsService {
     const patient = await this.requirePatientProfile(userId);
     const notificationIds: string[] = [];
 
-    await db.transaction(async (trx) => {
+    const rescheduledDates = await db.transaction(async (trx) => {
       const appointment = await trx<LockedAppointmentRow>('appointments')
         .where({ id: appointmentId, patient_id: patient.id })
         .forUpdate()
@@ -336,9 +338,18 @@ export class PatientsService {
         trx,
       );
       notificationIds.push(...createdNotifs);
+      return {
+        previousStartUtc: new Date(appointment.scheduled_start_utc),
+        newStartUtc: new Date(newSlot.start_time_utc),
+      };
     });
 
-    await Promise.all(notificationIds.map((id) => dispatchNotificationJob(id)));
+    await Promise.allSettled(notificationIds.map((id) => dispatchNotificationJob(id)));
+    await notificationsService.notifyDoctorAppointmentRescheduled(
+      appointmentId,
+      rescheduledDates.previousStartUtc,
+      rescheduledDates.newStartUtc,
+    );
 
     const updated = await patientsRepository.findAppointmentByIdForPatient(patient.id, appointmentId);
     if (!updated) {

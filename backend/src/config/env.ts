@@ -40,6 +40,8 @@ const envSchema = z.object({
   RAZORPAY_LIVE_KEY_ID: z.string().optional(),
   RAZORPAY_LIVE_KEY_SECRET: z.string().optional(),
   RAZORPAY_LIVE_WEBHOOK_SECRET: z.string().optional(),
+  SMS_PROVIDER: z.enum(['none', 'log', 'twilio', 'webhook']).default('log'),
+  WHATSAPP_PROVIDER: z.enum(['none', 'meta', 'twilio']).default('none'),
 });
 
 const parsed = envSchema.safeParse(process.env);

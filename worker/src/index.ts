@@ -1,7 +1,11 @@
 import { Worker } from 'bullmq';
 import { QUEUE_NAMES } from '@hms/shared';
 import { createWorkerRedisConnection, workerDb, workerLogger } from './config';
-import { sweepPendingNotifications } from './jobs/schedulers';
+import {
+  scheduleAppointmentReminders,
+  scheduleDoctorDailySummaries,
+  sweepPendingNotifications,
+} from './jobs/schedulers';
 import {
   expireBookingReservationById,
   sweepExpiredBookingReservations,
@@ -79,10 +83,20 @@ async function main(): Promise<void> {
     });
   }, 30_000);
 
+  const maintenanceTimer = setInterval(() => {
+    void scheduleAppointmentReminders(queues.notificationsQueue).catch((err) => {
+      workerLogger.error({ err }, 'Appointment reminder scheduler failed');
+    });
+    void scheduleDoctorDailySummaries(queues.notificationsQueue).catch((err) => {
+      workerLogger.error({ err }, 'Doctor daily summary scheduler failed');
+    });
+  }, 300_000);
+
   workerLogger.info('HMS BullMQ worker started');
 
   const shutdown = async () => {
     clearInterval(sweepTimer);
+    clearInterval(maintenanceTimer);
     await notificationWorker.close();
     await bookingExpiryWorker.close();
     await paymentReconciliationWorker.close();

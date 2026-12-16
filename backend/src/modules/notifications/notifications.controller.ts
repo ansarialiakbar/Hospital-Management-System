@@ -38,6 +38,24 @@ export class NotificationsController {
     const updatedCount = await notificationsRepository.markAllAsRead(req.authUser.id);
     sendSuccess(res, { updatedCount });
   }
+
+  async listAppointmentDeliveryLogs(req: Request, res: Response): Promise<void> {
+    if (!req.authUser) throw new UnauthorizedError();
+    const parsedId = uuidSchema.safeParse(req.params.appointmentId);
+    if (!parsedId.success) {
+      throw new BadRequestError('Invalid appointment ID', 'INVALID_ID');
+    }
+
+    const logs = await notificationsRepository.listDeliveryLogsByAppointment(
+      parsedId.data,
+      req.authUser.id,
+      req.authUser.role,
+    );
+    if (!logs) {
+      throw new NotFoundError('Appointment notifications not found');
+    }
+    sendSuccess(res, logs);
+  }
 }
 
 export const notificationsController = new NotificationsController();

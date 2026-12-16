@@ -16,6 +16,7 @@ import { db } from '../../config/db';
 import { logger } from '../../config/logger';
 import { generateReceiptNumber } from '../../utils/booking';
 import { BadRequestError, ConflictError, NotFoundError } from '../../utils/errors';
+import { notificationsService } from '../notifications/notifications.service';
 import { patientsRepository } from '../patients/patients.repository';
 import { dispatchPaymentReconciliationJob } from './payment-reconciliation.queue';
 import {
@@ -686,6 +687,10 @@ export class PaymentsService {
       );
     }
 
+    if (verifiedResult.verified && verifiedResult.appointmentStatus === 'CONFIRMED') {
+      await notificationsService.notifyAppointmentConfirmed(verifiedResult.appointmentId);
+    }
+
     return {
       paymentId: verifiedResult.paymentId,
       appointmentId: verifiedResult.appointmentId,
@@ -777,7 +782,7 @@ export class PaymentsService {
       patientId = patient.id;
     }
 
-    return db.transaction(async (trx) => {
+    const outcome = await db.transaction(async (trx) => {
       const apptQuery = trx('appointments').where({ id: appointmentId });
       if (patientId) {
         apptQuery.andWhere({ patient_id: patientId });
@@ -798,22 +803,32 @@ export class PaymentsService {
           paymentId: '',
           appointmentId: appt.id,
           appointmentStatus: appt.status,
-          paymentStatus: 'FAILED',
+          paymentStatus: 'FAILED' as PaymentStatus,
           reconciled: false,
           message: 'No payment attempts exist for this appointment yet.',
         };
       }
 
-      const outcome = await this.reconcileOrderRowInTrx(trx, latestPayment, userId ?? undefined);
+      const reconciledOutcome = await this.reconcileOrderRowInTrx(
+        trx,
+        latestPayment,
+        userId ?? undefined,
+      );
       return {
         paymentId: latestPayment.id,
         appointmentId: appt.id,
-        appointmentStatus: outcome.appointmentStatus,
-        paymentStatus: outcome.paymentStatus,
-        reconciled: outcome.reconciled,
-        message: outcome.message,
+        appointmentStatus: reconciledOutcome.appointmentStatus,
+        paymentStatus: reconciledOutcome.paymentStatus,
+        reconciled: reconciledOutcome.reconciled,
+        message: reconciledOutcome.message,
       };
     });
+
+    if (outcome.reconciled && outcome.appointmentStatus === 'CONFIRMED') {
+      await notificationsService.notifyAppointmentConfirmed(outcome.appointmentId);
+    }
+
+    return outcome;
   }
 
   async handleRazorpayWebhook(params: {
@@ -904,6 +919,7 @@ export class PaymentsService {
     }
 
     let finalProcessingStatus: 'PROCESSED' | 'IGNORED' = 'IGNORED';
+    let confirmedAppointmentId: string | null = null;
 
     await db.transaction(async (trx) => {
       if (
@@ -920,12 +936,15 @@ export class PaymentsService {
           if (PROTECTED_PAYMENT_STATUSES.includes(paymentRow.status)) {
             finalProcessingStatus = 'IGNORED';
           } else {
-            await this.promoteCapturedPaymentInTrx(
+            const nextStatus = await this.promoteCapturedPaymentInTrx(
               trx,
               paymentRow,
               paymentEntity,
               `Appointment confirmed via Razorpay webhook (${eventType})`,
             );
+            if (nextStatus === 'CONFIRMED') {
+              confirmedAppointmentId = paymentRow.appointment_id;
+            }
             finalProcessingStatus = 'PROCESSED';
           }
         }
@@ -1016,6 +1035,10 @@ export class PaymentsService {
         });
       }
     });
+
+    if (confirmedAppointmentId) {
+      await notificationsService.notifyAppointmentConfirmed(confirmedAppointmentId);
+    }
 
     return { received: true, status: finalProcessingStatus };
   }

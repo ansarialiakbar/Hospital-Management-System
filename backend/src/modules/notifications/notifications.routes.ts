@@ -12,6 +12,11 @@ notificationsRouter.get(
   asyncHandler((req, res) => notificationsController.list(req, res)),
 );
 
+notificationsRouter.get(
+  '/appointments/:appointmentId/delivery',
+  asyncHandler((req, res) => notificationsController.listAppointmentDeliveryLogs(req, res)),
+);
+
 notificationsRouter.patch(
   '/read-all',
   asyncHandler((req, res) => notificationsController.markAllRead(req, res)),
