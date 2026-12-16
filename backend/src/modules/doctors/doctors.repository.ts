@@ -1,11 +1,29 @@
 import type { Knex } from 'knex';
 import type {
+  AppointmentStatus,
+  CatalogServiceItem,
+  CreateDoctorServiceInput,
+  DoctorAppointmentItem,
+  DoctorAppointmentsQueryInput,
   DoctorApprovalStatus,
+  DoctorCatalogData,
+  DoctorDashboardOverview,
+  DoctorFullProfile,
   DoctorProfile,
+  DoctorQualificationInput,
+  DoctorQualificationItem,
+  DoctorServiceItem,
+  DoctorSpecializationItem,
+  PaginatedResponse,
+  PublicDoctorDetail,
+  PublicDoctorSummary,
+  PublicDoctorsQueryInput,
+  SpecializationItem,
   UpdateDoctorProfileSetupInput,
+  UpdateDoctorServiceInput,
 } from '@hms/shared';
 import { db } from '../../config/db';
-import { NotFoundError } from '../../utils/errors';
+import { BadRequestError, ConflictError, NotFoundError } from '../../utils/errors';
 
 export interface DoctorRecord {
   id: string;
@@ -31,6 +49,25 @@ export interface DoctorRecord {
   approved_at: Date | null;
   rejection_reason: string | null;
   is_accepting_bookings: boolean;
+}
+
+interface DoctorAppointmentRow {
+  id: string;
+  booking_reference: string;
+  appointment_date: Date | string;
+  scheduled_start_utc: Date;
+  scheduled_end_utc: Date;
+  status: AppointmentStatus;
+  queue_number: number | null;
+  estimated_duration_mins: number;
+  consultation_fee_paise: number;
+  reason_for_visit: string | null;
+  cancellation_reason: string | null;
+  service_name: string | null;
+  patient_id: string;
+  patient_name: string;
+  patient_gender: string | null;
+  patient_language: string;
 }
 
 export function mapDoctorToDto(row: DoctorRecord): DoctorProfile {
@@ -59,6 +96,49 @@ export function mapDoctorToDto(row: DoctorRecord): DoctorProfile {
     isAcceptingBookings: row.is_accepting_bookings,
   };
 }
+
+function mapDoctorAppointmentRow(row: DoctorAppointmentRow): DoctorAppointmentItem {
+  return {
+    id: row.id,
+    bookingReference: row.booking_reference,
+    appointmentDate: new Date(row.appointment_date).toISOString().slice(0, 10),
+    scheduledStartUtc: new Date(row.scheduled_start_utc).toISOString(),
+    scheduledEndUtc: new Date(row.scheduled_end_utc).toISOString(),
+    status: row.status,
+    queueNumber: row.queue_number,
+    estimatedDurationMins: row.estimated_duration_mins,
+    consultationFeePaise: row.consultation_fee_paise,
+    reasonForVisit: row.reason_for_visit,
+    cancellationReason: row.cancellation_reason,
+    serviceName: row.service_name,
+    patient: {
+      id: row.patient_id,
+      fullName: row.patient_name,
+      gender: row.patient_gender,
+      preferredLanguage: row.patient_language,
+    },
+  };
+}
+
+function getLocalDateIsoInTimezone(timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+const ACTIVE_UPCOMING_STATUSES: AppointmentStatus[] = [
+  'PENDING_PAYMENT',
+  'CONFIRMED',
+  'ARRIVED',
+  'IN_CONSULTATION',
+];
 
 export class DoctorsRepository {
   async create(
@@ -168,6 +248,539 @@ export class DoctorsRepository {
       throw new NotFoundError('Doctor profile not found');
     }
     return updated;
+  }
+
+  async getCatalogData(): Promise<DoctorCatalogData> {
+    const [specializations, services] = await Promise.all([
+      db('specializations')
+        .where({ is_active: true })
+        .select<SpecializationItem[]>('id', 'name', 'slug', 'description', 'icon')
+        .orderBy('name', 'asc'),
+      db('services_catalog')
+        .where({ is_active: true })
+        .select<CatalogServiceItem[]>('id', 'name', 'description')
+        .orderBy('name', 'asc'),
+    ]);
+    return { specializations, services };
+  }
+
+  async listQualifications(doctorId: string): Promise<DoctorQualificationItem[]> {
+    const rows = await db('doctor_qualifications')
+      .where({ doctor_id: doctorId })
+      .select('id', 'doctor_id', 'degree', 'institution', 'year_completed')
+      .orderBy('year_completed', 'desc');
+
+    return rows.map((row) => ({
+      id: row.id as string,
+      doctorId: row.doctor_id as string,
+      degree: row.degree as string,
+      institution: row.institution as string,
+      yearCompleted: (row.year_completed as number | null) ?? null,
+    }));
+  }
+
+  async addQualification(
+    doctorId: string,
+    input: DoctorQualificationInput,
+  ): Promise<DoctorQualificationItem> {
+    const [created] = await db('doctor_qualifications')
+      .insert({
+        doctor_id: doctorId,
+        degree: input.degree,
+        institution: input.institution,
+        year_completed: input.yearCompleted ?? null,
+      })
+      .returning(['id', 'doctor_id', 'degree', 'institution', 'year_completed']);
+
+    if (!created) {
+      throw new Error('Failed to create qualification');
+    }
+
+    return {
+      id: created.id as string,
+      doctorId: created.doctor_id as string,
+      degree: created.degree as string,
+      institution: created.institution as string,
+      yearCompleted: (created.year_completed as number | null) ?? null,
+    };
+  }
+
+  async deleteQualification(doctorId: string, qualificationId: string): Promise<boolean> {
+    const deleted = await db('doctor_qualifications')
+      .where({ id: qualificationId, doctor_id: doctorId })
+      .delete();
+    return deleted > 0;
+  }
+
+  async listSpecializations(doctorId: string): Promise<DoctorSpecializationItem[]> {
+    const rows = await db('doctor_specializations as ds')
+      .join('specializations as s', 'ds.specialization_id', 's.id')
+      .where('ds.doctor_id', doctorId)
+      .select('s.id as specialization_id', 's.name', 's.slug', 'ds.is_primary')
+      .orderBy('ds.is_primary', 'desc')
+      .orderBy('s.name', 'asc');
+
+    return rows.map((row) => ({
+      specializationId: row.specialization_id as string,
+      name: row.name as string,
+      slug: row.slug as string,
+      isPrimary: Boolean(row.is_primary),
+    }));
+  }
+
+  async syncSpecializations(
+    doctorId: string,
+    primarySpecializationId: string,
+    secondarySpecializationIds: string[],
+  ): Promise<DoctorSpecializationItem[]> {
+    const uniqueIds = Array.from(
+      new Set([primarySpecializationId, ...secondarySpecializationIds]),
+    );
+
+    await db.transaction(async (trx) => {
+      const validRows = await trx('specializations')
+        .whereIn('id', uniqueIds)
+        .andWhere({ is_active: true })
+        .select<{ id: string }[]>('id');
+
+      if (validRows.length !== uniqueIds.length) {
+        throw new BadRequestError(
+          'One or more selected specializations are invalid or inactive',
+          'INVALID_SPECIALIZATION',
+        );
+      }
+
+      await trx('doctor_specializations').where({ doctor_id: doctorId }).delete();
+
+      await trx('doctor_specializations').insert(
+        uniqueIds.map((specId) => ({
+          doctor_id: doctorId,
+          specialization_id: specId,
+          is_primary: specId === primarySpecializationId,
+        })),
+      );
+    });
+
+    return this.listSpecializations(doctorId);
+  }
+
+  async listServices(
+    doctorId: string,
+    activeOnly = false,
+  ): Promise<DoctorServiceItem[]> {
+    const query = db('doctor_services')
+      .where({ doctor_id: doctorId })
+      .select('id', 'doctor_id', 'catalog_service_id', 'name', 'description', 'duration_mins', 'fee_paise', 'is_active')
+      .orderBy('created_at', 'asc');
+
+    if (activeOnly) {
+      query.andWhere({ is_active: true });
+    }
+
+    const rows = await query;
+    return rows.map((row) => ({
+      id: row.id as string,
+      doctorId: row.doctor_id as string,
+      catalogServiceId: (row.catalog_service_id as string | null) ?? null,
+      name: row.name as string,
+      description: (row.description as string | null) ?? null,
+      durationMins: (row.duration_mins as number | null) ?? null,
+      feePaise: (row.fee_paise as number | null) ?? null,
+      isActive: Boolean(row.is_active),
+    }));
+  }
+
+  async createService(
+    doctorId: string,
+    input: CreateDoctorServiceInput,
+  ): Promise<DoctorServiceItem> {
+    if (input.catalogServiceId) {
+      const cat = await db('services_catalog')
+        .where({ id: input.catalogServiceId, is_active: true })
+        .first();
+      if (!cat) {
+        throw new BadRequestError('Referenced catalog service does not exist', 'INVALID_SERVICE');
+      }
+    }
+
+    const duplicate = await db('doctor_services')
+      .where({ doctor_id: doctorId })
+      .whereRaw('LOWER(name) = LOWER(?)', [input.name])
+      .first();
+    if (duplicate) {
+      throw new ConflictError('You already offer a service with this name', 'SERVICE_EXISTS');
+    }
+
+    const [created] = await db('doctor_services')
+      .insert({
+        doctor_id: doctorId,
+        catalog_service_id: input.catalogServiceId ?? null,
+        name: input.name,
+        description: input.description ?? null,
+        duration_mins: input.durationMins ?? null,
+        fee_paise: input.feePaise ?? null,
+        is_active: input.isActive,
+      })
+      .returning(['id', 'doctor_id', 'catalog_service_id', 'name', 'description', 'duration_mins', 'fee_paise', 'is_active']);
+
+    if (!created) {
+      throw new Error('Failed to create service');
+    }
+
+    return {
+      id: created.id as string,
+      doctorId: created.doctor_id as string,
+      catalogServiceId: (created.catalog_service_id as string | null) ?? null,
+      name: created.name as string,
+      description: (created.description as string | null) ?? null,
+      durationMins: (created.duration_mins as number | null) ?? null,
+      feePaise: (created.fee_paise as number | null) ?? null,
+      isActive: Boolean(created.is_active),
+    };
+  }
+
+  async updateService(
+    doctorId: string,
+    serviceId: string,
+    input: UpdateDoctorServiceInput,
+  ): Promise<DoctorServiceItem | null> {
+    const updates: Record<string, unknown> = {};
+    if (input.name !== undefined) updates.name = input.name;
+    if (input.description !== undefined) updates.description = input.description;
+    if (input.durationMins !== undefined) updates.duration_mins = input.durationMins;
+    if (input.feePaise !== undefined) updates.fee_paise = input.feePaise;
+    if (input.isActive !== undefined) updates.is_active = input.isActive;
+
+    const query = db('doctor_services').where({ id: serviceId, doctor_id: doctorId });
+    const row =
+      Object.keys(updates).length > 0
+        ? (await query.update(updates).returning('*'))[0]
+        : await query.first();
+
+    if (!row) return null;
+
+    return {
+      id: row.id as string,
+      doctorId: row.doctor_id as string,
+      catalogServiceId: (row.catalog_service_id as string | null) ?? null,
+      name: row.name as string,
+      description: (row.description as string | null) ?? null,
+      durationMins: (row.duration_mins as number | null) ?? null,
+      feePaise: (row.fee_paise as number | null) ?? null,
+      isActive: Boolean(row.is_active),
+    };
+  }
+
+  async deleteService(doctorId: string, serviceId: string): Promise<boolean> {
+    const deleted = await db('doctor_services')
+      .where({ id: serviceId, doctor_id: doctorId })
+      .delete();
+    return deleted > 0;
+  }
+
+  async getFullProfileByDoctorRecord(doctor: DoctorRecord): Promise<DoctorFullProfile> {
+    const [qualifications, specializations, services] = await Promise.all([
+      this.listQualifications(doctor.id),
+      this.listSpecializations(doctor.id),
+      this.listServices(doctor.id),
+    ]);
+
+    return {
+      ...mapDoctorToDto(doctor),
+      qualifications,
+      specializations,
+      services,
+    };
+  }
+
+  private baseDoctorAppointmentsQuery(doctorId: string) {
+    return db('appointments as a')
+      .join('patients as pat', 'a.patient_id', 'pat.id')
+      .leftJoin('doctor_services as ds', 'a.service_id', 'ds.id')
+      .where('a.doctor_id', doctorId)
+      .select<DoctorAppointmentRow[]>(
+        'a.id',
+        'a.booking_reference',
+        'a.appointment_date',
+        'a.scheduled_start_utc',
+        'a.scheduled_end_utc',
+        'a.status',
+        'a.queue_number',
+        'a.estimated_duration_mins',
+        'a.consultation_fee_paise',
+        'a.reason_for_visit',
+        'a.cancellation_reason',
+        'ds.name as service_name',
+        'pat.id as patient_id',
+        'pat.full_name as patient_name',
+        'pat.gender as patient_gender',
+        'pat.preferred_language as patient_language',
+      );
+  }
+
+  async listDoctorAppointments(
+    doctorId: string,
+    timezone: string,
+    options: DoctorAppointmentsQueryInput,
+  ): Promise<PaginatedResponse<DoctorAppointmentItem>> {
+    const localToday = getLocalDateIsoInTimezone(timezone);
+    const query = this.baseDoctorAppointmentsQuery(doctorId);
+    const countQuery = db('appointments as a').where('a.doctor_id', doctorId);
+
+    if (options.scope === 'today') {
+      query
+        .where('a.appointment_date', localToday)
+        .whereNotIn('a.status', ['EXPIRED', 'RESCHEDULED'])
+        .orderBy('a.scheduled_start_utc', 'asc');
+      countQuery
+        .where('a.appointment_date', localToday)
+        .whereNotIn('a.status', ['EXPIRED', 'RESCHEDULED']);
+    } else if (options.scope === 'upcoming') {
+      query
+        .whereIn('a.status', ACTIVE_UPCOMING_STATUSES)
+        .andWhere('a.scheduled_start_utc', '>=', db.fn.now())
+        .orderBy('a.scheduled_start_utc', 'asc');
+      countQuery
+        .whereIn('a.status', ACTIVE_UPCOMING_STATUSES)
+        .andWhere('a.scheduled_start_utc', '>=', db.fn.now());
+    } else if (options.scope === 'history') {
+      query
+        .where(function historyFilter() {
+          this.whereNotIn('a.status', ACTIVE_UPCOMING_STATUSES).orWhere(
+            'a.scheduled_start_utc',
+            '<',
+            db.fn.now(),
+          );
+        })
+        .orderBy('a.scheduled_start_utc', 'desc');
+      countQuery.where(function historyCountFilter() {
+        this.whereNotIn('a.status', ACTIVE_UPCOMING_STATUSES).orWhere(
+          'a.scheduled_start_utc',
+          '<',
+          db.fn.now(),
+        );
+      });
+    } else {
+      query.orderBy('a.scheduled_start_utc', 'desc');
+    }
+
+    const countRow = await countQuery.count<{ total: string }>('a.id as total').first();
+    const total = Number(countRow?.total ?? 0);
+    const offset = (options.page - 1) * options.limit;
+    const rows = await query.limit(options.limit).offset(offset);
+
+    return {
+      items: rows.map(mapDoctorAppointmentRow),
+      pagination: {
+        page: options.page,
+        limit: options.limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / options.limit)),
+      },
+    };
+  }
+
+  async getDashboardOverview(doctor: DoctorRecord): Promise<DoctorDashboardOverview> {
+    const localToday = getLocalDateIsoInTimezone(doctor.timezone);
+
+    const [fullProfile, statsRow, earningsRow, todayList, upcomingList] = await Promise.all([
+      this.getFullProfileByDoctorRecord(doctor),
+      db('appointments')
+        .where({ doctor_id: doctor.id })
+        .select(
+          db.raw(
+            `COUNT(*) FILTER (WHERE appointment_date = ? AND status NOT IN ('EXPIRED', 'RESCHEDULED', 'CANCELLED_BY_PATIENT', 'CANCELLED_BY_DOCTOR')) AS today_count`,
+            [localToday],
+          ),
+          db.raw(
+            `COUNT(*) FILTER (WHERE status IN ('PENDING_PAYMENT', 'CONFIRMED', 'ARRIVED', 'IN_CONSULTATION') AND scheduled_start_utc >= NOW()) AS upcoming_count`,
+          ),
+          db.raw(`COUNT(*) FILTER (WHERE status = 'COMPLETED') AS completed_count`),
+        )
+        .first<{ today_count: string; upcoming_count: string; completed_count: string }>(),
+      db('payments as p')
+        .join('appointments as a', 'p.appointment_id', 'a.id')
+        .where('a.doctor_id', doctor.id)
+        .where('p.status', 'CAPTURED')
+        .sum<{ total_earned: string | null }>('p.amount_paise as total_earned')
+        .first(),
+      this.listDoctorAppointments(doctor.id, doctor.timezone, {
+        scope: 'today',
+        page: 1,
+        limit: 10,
+      }),
+      this.listDoctorAppointments(doctor.id, doctor.timezone, {
+        scope: 'upcoming',
+        page: 1,
+        limit: 5,
+      }),
+    ]);
+
+    return {
+      doctor: fullProfile,
+      stats: {
+        todayAppointments: Number(statsRow?.today_count ?? 0),
+        upcomingAppointments: Number(statsRow?.upcoming_count ?? 0),
+        completedAppointments: Number(statsRow?.completed_count ?? 0),
+        totalEarnedPaise: Number(earningsRow?.total_earned ?? 0),
+      },
+      todaySchedule: todayList.items,
+      upcomingAppointments: upcomingList.items,
+    };
+  }
+
+  async listPublicDoctors(
+    queryInput: PublicDoctorsQueryInput,
+  ): Promise<PaginatedResponse<PublicDoctorSummary>> {
+    const baseQuery = db('doctors as d')
+      .where('d.approval_status', 'APPROVED')
+      .join('users as u', 'd.user_id', 'u.id')
+      .andWhere('u.is_active', true);
+
+    if (queryInput.q) {
+      const pattern = `%${queryInput.q}%`;
+      baseQuery.andWhere(function searchFilter() {
+        this.whereILike('d.full_name', pattern)
+          .orWhereILike('d.clinic_name', pattern)
+          .orWhereILike('d.city', pattern);
+      });
+    }
+
+    if (queryInput.city) {
+      baseQuery.andWhereRaw('LOWER(d.city) = LOWER(?)', [queryInput.city]);
+    }
+
+    if (queryInput.specialization) {
+      baseQuery.whereExists(function specFilter() {
+        this.select(1)
+          .from('doctor_specializations as ds')
+          .join('specializations as s', 'ds.specialization_id', 's.id')
+          .whereRaw('ds.doctor_id = d.id')
+          .andWhere(function matchSpec() {
+            this.where('s.slug', queryInput.specialization!).orWhereILike(
+              's.name',
+              `%${queryInput.specialization!}%`,
+            );
+          });
+      });
+    }
+
+    const countRow = await baseQuery.clone().count<{ total: string }>('d.id as total').first();
+    const total = Number(countRow?.total ?? 0);
+    const offset = (queryInput.page - 1) * queryInput.limit;
+
+    const doctors = await baseQuery
+      .clone()
+      .select<DoctorRecord[]>('d.*')
+      .orderBy('d.experience_years', 'desc')
+      .orderBy('d.full_name', 'asc')
+      .limit(queryInput.limit)
+      .offset(offset);
+
+    if (doctors.length === 0) {
+      return {
+        items: [],
+        pagination: {
+          page: queryInput.page,
+          limit: queryInput.limit,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / queryInput.limit)),
+        },
+      };
+    }
+
+    const doctorIds = doctors.map((d) => d.id);
+    const specRows = await db('doctor_specializations as ds')
+      .join('specializations as s', 'ds.specialization_id', 's.id')
+      .whereIn('ds.doctor_id', doctorIds)
+      .select<{ doctor_id: string; name: string; is_primary: boolean }[]>(
+        'ds.doctor_id',
+        's.name',
+        'ds.is_primary',
+      )
+      .orderBy('ds.is_primary', 'desc');
+
+    const specMap = new Map<string, { primary: string | null; all: string[] }>();
+    for (const row of specRows) {
+      const entry = specMap.get(row.doctor_id) ?? { primary: null, all: [] };
+      if (row.is_primary) {
+        entry.primary = row.name;
+      }
+      entry.all.push(row.name);
+      specMap.set(row.doctor_id, entry);
+    }
+
+    const items: PublicDoctorSummary[] = doctors.map((doc) => {
+      const specs = specMap.get(doc.id);
+      return {
+        id: doc.id,
+        slug: doc.slug,
+        fullName: doc.full_name,
+        profilePhotoUrl: doc.profile_photo_url,
+        primarySpecialization: specs?.primary ?? specs?.all[0] ?? null,
+        specializations: specs?.all ?? [],
+        experienceYears: doc.experience_years,
+        consultationFeePaise: doc.consultation_fee_paise,
+        consultationDurationMins: doc.consultation_duration_mins,
+        languagesSpoken: doc.languages_spoken ?? ['English'],
+        clinicName: doc.clinic_name,
+        city: doc.city,
+        state: doc.state,
+        isAcceptingBookings: doc.is_accepting_bookings,
+      };
+    });
+
+    return {
+      items,
+      pagination: {
+        page: queryInput.page,
+        limit: queryInput.limit,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / queryInput.limit)),
+      },
+    };
+  }
+
+  async getPublicDoctorBySlug(slug: string): Promise<PublicDoctorDetail | null> {
+    const doctor = await db('doctors as d')
+      .join('users as u', 'd.user_id', 'u.id')
+      .where({ 'd.slug': slug, 'd.approval_status': 'APPROVED', 'u.is_active': true })
+      .select<DoctorRecord>('d.*')
+      .first();
+
+    if (!doctor) return null;
+
+    const [qualifications, specializations, services] = await Promise.all([
+      this.listQualifications(doctor.id),
+      this.listSpecializations(doctor.id),
+      this.listServices(doctor.id, true),
+    ]);
+
+    const primary = specializations.find((s) => s.isPrimary)?.name ?? specializations[0]?.name ?? null;
+
+    return {
+      id: doctor.id,
+      slug: doctor.slug,
+      fullName: doctor.full_name,
+      profilePhotoUrl: doctor.profile_photo_url,
+      primarySpecialization: primary,
+      specializations: specializations.map((s) => s.name),
+      experienceYears: doctor.experience_years,
+      consultationFeePaise: doctor.consultation_fee_paise,
+      consultationDurationMins: doctor.consultation_duration_mins,
+      languagesSpoken: doctor.languages_spoken ?? ['English'],
+      clinicName: doctor.clinic_name,
+      city: doctor.city,
+      state: doctor.state,
+      isAcceptingBookings: doctor.is_accepting_bookings,
+      bio: doctor.bio,
+      expertise: doctor.expertise ?? [],
+      clinicAddress: doctor.clinic_address,
+      postalCode: doctor.postal_code,
+      timezone: doctor.timezone,
+      qualifications,
+      services,
+    };
   }
 }
 

@@ -1,5 +1,11 @@
 import { Router } from 'express';
-import { updateDoctorProfileSetupSchema } from '@hms/shared';
+import {
+  createDoctorServiceSchema,
+  doctorQualificationInputSchema,
+  doctorSpecializationsSyncSchema,
+  updateDoctorProfileSetupSchema,
+  updateDoctorServiceSchema,
+} from '@hms/shared';
 import { authenticate, requireRole } from '../../middlewares/auth';
 import { validateBody } from '../../middlewares/validate';
 import { asyncHandler } from '../../utils/response';
@@ -7,8 +13,18 @@ import { doctorsController } from './doctors.controller';
 
 export const doctorRouter = Router();
 
-// Strictly scoped to authenticated DOCTOR user's own profile
+// Strictly scoped to authenticated DOCTOR user's own profile & appointments
 doctorRouter.use(authenticate, requireRole('DOCTOR'));
+
+doctorRouter.get(
+  '/dashboard',
+  asyncHandler((req, res) => doctorsController.getDashboard(req, res)),
+);
+
+doctorRouter.get(
+  '/catalog',
+  asyncHandler((req, res) => doctorsController.getCatalog(req, res)),
+);
 
 doctorRouter.get(
   '/profile',
@@ -19,4 +35,43 @@ doctorRouter.put(
   '/profile',
   validateBody(updateDoctorProfileSetupSchema),
   asyncHandler((req, res) => doctorsController.updateMyProfile(req, res)),
+);
+
+doctorRouter.put(
+  '/specializations',
+  validateBody(doctorSpecializationsSyncSchema),
+  asyncHandler((req, res) => doctorsController.syncSpecializations(req, res)),
+);
+
+doctorRouter.post(
+  '/qualifications',
+  validateBody(doctorQualificationInputSchema),
+  asyncHandler((req, res) => doctorsController.addQualification(req, res)),
+);
+
+doctorRouter.delete(
+  '/qualifications/:qualificationId',
+  asyncHandler((req, res) => doctorsController.deleteQualification(req, res)),
+);
+
+doctorRouter.post(
+  '/services',
+  validateBody(createDoctorServiceSchema),
+  asyncHandler((req, res) => doctorsController.createService(req, res)),
+);
+
+doctorRouter.patch(
+  '/services/:serviceId',
+  validateBody(updateDoctorServiceSchema),
+  asyncHandler((req, res) => doctorsController.updateService(req, res)),
+);
+
+doctorRouter.delete(
+  '/services/:serviceId',
+  asyncHandler((req, res) => doctorsController.deleteService(req, res)),
+);
+
+doctorRouter.get(
+  '/appointments',
+  asyncHandler((req, res) => doctorsController.listAppointments(req, res)),
 );

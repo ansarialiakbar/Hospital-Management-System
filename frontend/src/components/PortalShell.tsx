@@ -13,6 +13,13 @@ const PATIENT_NAV = [
   { href: '/patient/profile', label: 'Profile' },
 ];
 
+const DOCTOR_NAV = [
+  { href: '/doctor', label: 'Overview' },
+  { href: '/doctor/profile', label: 'Edit Profile' },
+  { href: '/doctor/appointments', label: 'Appointments' },
+  { href: '/doctor/preview', label: 'Profile Preview' },
+];
+
 export function PortalShell({
   title,
   subtitle,
@@ -33,6 +40,13 @@ export function PortalShell({
     router.push('/login');
   };
 
+  const roleNav =
+    session?.user.role === 'PATIENT'
+      ? PATIENT_NAV
+      : session?.user.role === 'DOCTOR'
+        ? DOCTOR_NAV
+        : [];
+
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="border-b border-slate-200 bg-white">
@@ -45,28 +59,22 @@ export function PortalShell({
               <Link href="/doctors" className="hover:text-teal-700">
                 Find Doctors
               </Link>
-              {session?.user.role === 'PATIENT' &&
-                PATIENT_NAV.map((item) => {
-                  const active = pathname === item.href;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className={
-                        active
-                          ? 'rounded-md bg-teal-50 px-2.5 py-1 text-teal-800'
-                          : 'hover:text-teal-700'
-                      }
-                    >
-                      {item.label}
-                    </Link>
-                  );
-                })}
-              {session?.user.role === 'DOCTOR' && (
-                <Link href="/doctor" className="text-teal-700">
-                  Doctor Portal
-                </Link>
-              )}
+              {roleNav.map((item) => {
+                const active = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={
+                      active
+                        ? 'rounded-md bg-teal-50 px-2.5 py-1 text-teal-800'
+                        : 'hover:text-teal-700'
+                    }
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
               {session?.user.role === 'ADMIN' && (
                 <Link href="/admin" className="text-teal-700">
                   Admin Console
@@ -90,9 +98,9 @@ export function PortalShell({
           </div>
         </div>
 
-        {session?.user.role === 'PATIENT' && (
+        {roleNav.length > 0 && (
           <nav className="flex gap-2 overflow-x-auto border-t border-slate-100 px-4 py-2 text-xs font-medium md:hidden">
-            {PATIENT_NAV.map((item) => {
+            {roleNav.map((item) => {
               const active = pathname === item.href;
               return (
                 <Link

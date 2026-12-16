@@ -91,7 +91,17 @@ export const updatePatientProfileSchema = z.object({
 
 export const updateDoctorProfileSetupSchema = z.object({
   fullName: z.string().trim().min(2).max(150).optional(),
-  profilePhotoUrl: z.string().url().max(1000).nullable().optional(),
+  profilePhotoUrl: z
+    .string()
+    .trim()
+    .max(1000)
+    .refine(
+      (val) => val === '' || /^https?:\/\//i.test(val),
+      'Profile photo URL must start with http:// or https://',
+    )
+    .nullable()
+    .optional()
+    .transform((val) => (val === '' ? null : val)),
   bio: z.string().trim().max(2000).nullable().optional(),
   expertise: z.array(z.string().trim().min(1).max(100)).max(30).optional(),
   experienceYears: z.number().int().min(0).max(80).optional(),

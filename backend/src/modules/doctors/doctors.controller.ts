@@ -1,26 +1,116 @@
 import type { Request, Response } from 'express';
-import type { UpdateDoctorProfileSetupInput } from '@hms/shared';
-import { NotFoundError, UnauthorizedError } from '../../utils/errors';
+import { z } from 'zod';
+import {
+  doctorAppointmentsQuerySchema,
+  type CreateDoctorServiceInput,
+  type DoctorQualificationInput,
+  type DoctorSpecializationsSyncInput,
+  type UpdateDoctorProfileSetupInput,
+  type UpdateDoctorServiceInput,
+} from '@hms/shared';
+import { BadRequestError, UnauthorizedError } from '../../utils/errors';
 import { sendSuccess } from '../../utils/response';
-import { doctorsRepository, mapDoctorToDto } from './doctors.repository';
+import { doctorsService } from './doctors.service';
+
+const uuidSchema = z.string().uuid('Invalid identifier format');
 
 export class DoctorsController {
+  async getDashboard(req: Request, res: Response): Promise<void> {
+    if (!req.authUser) throw new UnauthorizedError();
+    const overview = await doctorsService.getDashboardOverview(req.authUser.id);
+    sendSuccess(res, overview);
+  }
+
   async getMyProfile(req: Request, res: Response): Promise<void> {
     if (!req.authUser) throw new UnauthorizedError();
-    const doctor = await doctorsRepository.findByUserId(req.authUser.id);
-    if (!doctor) {
-      throw new NotFoundError('Doctor profile not found');
-    }
-    sendSuccess(res, mapDoctorToDto(doctor));
+    const profile = await doctorsService.getFullProfile(req.authUser.id);
+    sendSuccess(res, profile);
   }
 
   async updateMyProfile(req: Request, res: Response): Promise<void> {
     if (!req.authUser) throw new UnauthorizedError();
-    const updated = await doctorsRepository.updateByUserId(
+    const updated = await doctorsService.updateCoreProfile(
       req.authUser.id,
       req.body as UpdateDoctorProfileSetupInput,
     );
-    sendSuccess(res, mapDoctorToDto(updated));
+    sendSuccess(res, updated);
+  }
+
+  async getCatalog(_req: Request, res: Response): Promise<void> {
+    const catalog = await doctorsService.getCatalog();
+    sendSuccess(res, catalog);
+  }
+
+  async syncSpecializations(req: Request, res: Response): Promise<void> {
+    if (!req.authUser) throw new UnauthorizedError();
+    const updated = await doctorsService.syncSpecializations(
+      req.authUser.id,
+      req.body as DoctorSpecializationsSyncInput,
+    );
+    sendSuccess(res, updated);
+  }
+
+  async addQualification(req: Request, res: Response): Promise<void> {
+    if (!req.authUser) throw new UnauthorizedError();
+    const created = await doctorsService.addQualification(
+      req.authUser.id,
+      req.body as DoctorQualificationInput,
+    );
+    sendSuccess(res, created, 201);
+  }
+
+  async deleteQualification(req: Request, res: Response): Promise<void> {
+    if (!req.authUser) throw new UnauthorizedError();
+    const parsedId = uuidSchema.safeParse(req.params.qualificationId);
+    if (!parsedId.success) throw new BadRequestError('Invalid qualification ID', 'INVALID_ID');
+
+    await doctorsService.deleteQualification(req.authUser.id, parsedId.data);
+    sendSuccess(res, { deleted: true });
+  }
+
+  async createService(req: Request, res: Response): Promise<void> {
+    if (!req.authUser) throw new UnauthorizedError();
+    const created = await doctorsService.createService(
+      req.authUser.id,
+      req.body as CreateDoctorServiceInput,
+    );
+    sendSuccess(res, created, 201);
+  }
+
+  async updateService(req: Request, res: Response): Promise<void> {
+    if (!req.authUser) throw new UnauthorizedError();
+    const parsedId = uuidSchema.safeParse(req.params.serviceId);
+    if (!parsedId.success) throw new BadRequestError('Invalid service ID', 'INVALID_ID');
+
+    const updated = await doctorsService.updateService(
+      req.authUser.id,
+      parsedId.data,
+      req.body as UpdateDoctorServiceInput,
+    );
+    sendSuccess(res, updated);
+  }
+
+  async deleteService(req: Request, res: Response): Promise<void> {
+    if (!req.authUser) throw new UnauthorizedError();
+    const parsedId = uuidSchema.safeParse(req.params.serviceId);
+    if (!parsedId.success) throw new BadRequestError('Invalid service ID', 'INVALID_ID');
+
+    await doctorsService.deleteService(req.authUser.id, parsedId.data);
+    sendSuccess(res, { deleted: true });
+  }
+
+  async listAppointments(req: Request, res: Response): Promise<void> {
+    if (!req.authUser) throw new UnauthorizedError();
+    const parsed = doctorAppointmentsQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      throw new BadRequestError(
+        'Invalid query parameters',
+        'VALIDATION_ERROR',
+        parsed.error.flatten().fieldErrors,
+      );
+    }
+    const list = await doctorsService.listAppointments(req.authUser.id, parsed.data);
+    sendSuccess(res, list);
   }
 }
 
