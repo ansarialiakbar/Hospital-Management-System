@@ -3,14 +3,17 @@
 import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ApiClientError } from '@/lib/api-client';
+import { registerDoctorSchema, registerPatientSchema } from '@hms/shared';
+import { useToast } from '@/components/ToastProvider';
 import { getDashboardPathForRole, useAuth } from '@/hooks/useAuth';
+import { ApiClientError, type FieldErrorMap } from '@/lib/api-client';
 import { authService } from '@/services/auth.service';
 
 function RegisterFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { setSession } = useAuth();
+  const toast = useToast();
 
   const [role, setRole] = useState<'PATIENT' | 'DOCTOR'>('PATIENT');
 
@@ -36,10 +39,64 @@ function RegisterFormContent() {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrorMap>({});
+
+  const fieldError = (name: string) => fieldErrors[name]?.[0];
+
+  const inputClass = (name: string) =>
+    `mt-1 w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-1 ${
+      fieldError(name)
+        ? 'border-rose-400 bg-rose-50/40 focus:border-rose-500 focus:ring-rose-500'
+        : 'border-slate-300 focus:border-teal-600 focus:ring-teal-600'
+    }`;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setFieldErrors({});
+
+    if (role === 'PATIENT') {
+      const parsed = registerPatientSchema.safeParse({
+        fullName,
+        email,
+        phone: phone || undefined,
+        password,
+      });
+      if (!parsed.success) {
+        const errs = parsed.error.flatten().fieldErrors as FieldErrorMap;
+        setFieldErrors(errs);
+        const firstMsg = Object.values(errs).flat()[0] ?? 'Please fix the highlighted fields.';
+        setError(firstMsg);
+        toast.error('Please check your registration details', firstMsg);
+        return;
+      }
+    } else {
+      const parsed = registerDoctorSchema.safeParse({
+        fullName,
+        email,
+        phone,
+        password,
+        registrationNumber,
+        clinicName,
+        clinicAddress,
+        city,
+        state: stateName,
+        consultationFeePaise: Math.max(0, Math.round(Number(feeRupees || 0) * 100)),
+        consultationDurationMins: 15,
+        experienceYears: Number(experienceYears || 0),
+        languagesSpoken: ['English'],
+        timezone: 'Asia/Kolkata',
+      });
+      if (!parsed.success) {
+        const errs = parsed.error.flatten().fieldErrors as FieldErrorMap;
+        setFieldErrors(errs);
+        const firstMsg = Object.values(errs).flat()[0] ?? 'Please fix the highlighted fields.';
+        setError(firstMsg);
+        toast.error('Please check your registration details', firstMsg);
+        return;
+      }
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -69,13 +126,25 @@ function RegisterFormContent() {
             });
 
       setSession(me);
+      toast.success(
+        'Account created successfully',
+        role === 'DOCTOR'
+          ? 'Complete your profile while awaiting administrator approval.'
+          : 'Welcome to HMS Health!',
+      );
       router.push(getDashboardPathForRole(me.user.role));
     } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? err.message
-          : 'Registration failed. Please check your details.',
-      );
+      if (err instanceof ApiClientError) {
+        const errs = err.getFieldErrors();
+        setFieldErrors(errs);
+        const readable = err.getReadableMessage();
+        setError(readable);
+        toast.error('Registration failed', readable);
+      } else {
+        const fallback = 'Registration failed. Please check your details.';
+        setError(fallback);
+        toast.error('Registration failed', fallback);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -92,7 +161,11 @@ function RegisterFormContent() {
         <div className="mt-5 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
           <button
             type="button"
-            onClick={() => setRole('PATIENT')}
+            onClick={() => {
+              setRole('PATIENT');
+              setFieldErrors({});
+              setError(null);
+            }}
             className={`rounded-lg py-2 text-sm font-semibold transition ${
               role === 'PATIENT' ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-600'
             }`}
@@ -101,7 +174,11 @@ function RegisterFormContent() {
           </button>
           <button
             type="button"
-            onClick={() => setRole('DOCTOR')}
+            onClick={() => {
+              setRole('DOCTOR');
+              setFieldErrors({});
+              setError(null);
+            }}
             className={`rounded-lg py-2 text-sm font-semibold transition ${
               role === 'DOCTOR' ? 'bg-white text-teal-700 shadow-sm' : 'text-slate-600'
             }`}
@@ -111,7 +188,7 @@ function RegisterFormContent() {
         </div>
 
         {error && (
-          <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
             {error}
           </div>
         )}
@@ -125,9 +202,12 @@ function RegisterFormContent() {
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className={inputClass('fullName')}
                 placeholder={role === 'DOCTOR' ? 'Dr. Ananya Sharma' : 'Rahul Verma'}
               />
+              {fieldError('fullName') && (
+                <p className="mt-1 text-xs text-rose-600">{fieldError('fullName')}</p>
+              )}
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700">Email</label>
@@ -136,9 +216,12 @@ function RegisterFormContent() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className={inputClass('email')}
                 placeholder="you@example.com"
               />
+              {fieldError('email') && (
+                <p className="mt-1 text-xs text-rose-600">{fieldError('email')}</p>
+              )}
             </div>
           </div>
 
@@ -152,9 +235,12 @@ function RegisterFormContent() {
                 required={role === 'DOCTOR'}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className={inputClass('phone')}
                 placeholder="+919876543210"
               />
+              {fieldError('phone') && (
+                <p className="mt-1 text-xs text-rose-600">{fieldError('phone')}</p>
+              )}
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700">Password</label>
@@ -163,16 +249,23 @@ function RegisterFormContent() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                placeholder="Min 8 chars, Aa1!"
+                className={inputClass('password')}
+                placeholder="Min 8 chars, e.g. Doctor@123"
               />
+              {fieldError('password') ? (
+                <p className="mt-1 text-xs text-rose-600">{fieldError('password')}</p>
+              ) : (
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Min 8 characters with uppercase, lowercase, number, and special character.
+                </p>
+              )}
             </div>
           </div>
 
           {role === 'DOCTOR' && (
             <div className="space-y-4 border-t border-slate-200 pt-4">
               <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                Clinic & Verification Details (Requires Admin Approval)
+                Clinic &amp; Verification Details (Requires Admin Approval)
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
@@ -184,20 +277,28 @@ function RegisterFormContent() {
                     required
                     value={registrationNumber}
                     onChange={(e) => setRegistrationNumber(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className={inputClass('registrationNumber')}
                     placeholder="MCI-123456"
                   />
+                  {fieldError('registrationNumber') && (
+                    <p className="mt-1 text-xs text-rose-600">{fieldError('registrationNumber')}</p>
+                  )}
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700">Clinic / Hospital Name</label>
+                  <label className="block text-sm font-medium text-slate-700">
+                    Clinic / Hospital Name
+                  </label>
                   <input
                     type="text"
                     required
                     value={clinicName}
                     onChange={(e) => setClinicName(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className={inputClass('clinicName')}
                     placeholder="City Heart Clinic"
                   />
+                  {fieldError('clinicName') && (
+                    <p className="mt-1 text-xs text-rose-600">{fieldError('clinicName')}</p>
+                  )}
                 </div>
               </div>
               <div>
@@ -207,9 +308,12 @@ function RegisterFormContent() {
                   required
                   value={clinicAddress}
                   onChange={(e) => setClinicAddress(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className={inputClass('clinicAddress')}
                   placeholder="12 MG Road"
                 />
+                {fieldError('clinicAddress') && (
+                  <p className="mt-1 text-xs text-rose-600">{fieldError('clinicAddress')}</p>
+                )}
               </div>
               <div className="grid gap-4 sm:grid-cols-4">
                 <div className="sm:col-span-2">
@@ -219,9 +323,12 @@ function RegisterFormContent() {
                     required
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className={inputClass('city')}
                     placeholder="Bengaluru"
                   />
+                  {fieldError('city') && (
+                    <p className="mt-1 text-xs text-rose-600">{fieldError('city')}</p>
+                  )}
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-sm font-medium text-slate-700">State</label>
@@ -230,9 +337,12 @@ function RegisterFormContent() {
                     required
                     value={stateName}
                     onChange={(e) => setStateName(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className={inputClass('state')}
                     placeholder="Karnataka"
                   />
+                  {fieldError('state') && (
+                    <p className="mt-1 text-xs text-rose-600">{fieldError('state')}</p>
+                  )}
                 </div>
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -246,11 +356,18 @@ function RegisterFormContent() {
                     required
                     value={feeRupees}
                     onChange={(e) => setFeeRupees(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className={inputClass('consultationFeePaise')}
                   />
+                  {fieldError('consultationFeePaise') && (
+                    <p className="mt-1 text-xs text-rose-600">
+                      {fieldError('consultationFeePaise')}
+                    </p>
+                  )}
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-slate-700">Experience (Years)</label>
+                  <label className="block text-sm font-medium text-slate-700">
+                    Experience (Years)
+                  </label>
                   <input
                     type="number"
                     min={0}
@@ -258,8 +375,11 @@ function RegisterFormContent() {
                     required
                     value={experienceYears}
                     onChange={(e) => setExperienceYears(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className={inputClass('experienceYears')}
                   />
+                  {fieldError('experienceYears') && (
+                    <p className="mt-1 text-xs text-rose-600">{fieldError('experienceYears')}</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -270,7 +390,9 @@ function RegisterFormContent() {
             disabled={isSubmitting}
             className="w-full rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
           >
-            {isSubmitting ? 'Creating account...' : `Register as ${role === 'DOCTOR' ? 'Doctor' : 'Patient'}`}
+            {isSubmitting
+              ? 'Creating account...'
+              : `Register as ${role === 'DOCTOR' ? 'Doctor' : 'Patient'}`}
           </button>
         </form>
 

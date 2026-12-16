@@ -6,11 +6,13 @@ import { Plus, Trash2 } from 'lucide-react';
 import type { DoctorCatalogData, DoctorFullProfile } from '@hms/shared';
 import { AuthGuard } from '@/components/AuthGuard';
 import { PortalShell } from '@/components/PortalShell';
+import { useToast } from '@/components/ToastProvider';
 import { ApiClientError } from '@/lib/api-client';
 import { formatCurrencyFromPaise } from '@/lib/format';
 import { doctorService } from '@/services/doctor.service';
 
 export default function DoctorProfileManagementPage() {
+  const toast = useToast();
   const [profile, setProfile] = useState<DoctorFullProfile | null>(null);
   const [catalog, setCatalog] = useState<DoctorCatalogData>({ specializations: [], services: [] });
   const [isLoading, setIsLoading] = useState(true);
@@ -141,8 +143,12 @@ export default function DoctorProfileManagementPage() {
       });
       hydrateForm(updated);
       setBanner('Doctor profile details saved.');
+      toast.success('Doctor profile saved');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to save profile details');
+      const msg =
+        err instanceof ApiClientError ? err.getReadableMessage() : 'Failed to save profile details';
+      setError(msg);
+      toast.error('Save failed', msg);
     } finally {
       setIsSavingCore(false);
     }
@@ -164,8 +170,14 @@ export default function DoctorProfileManagementPage() {
       });
       setProfile((prev) => (prev ? { ...prev, specializations: updatedSpecs } : prev));
       setBanner('Specializations updated.');
+      toast.success('Specializations updated');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to update specializations');
+      const msg =
+        err instanceof ApiClientError
+          ? err.getReadableMessage()
+          : 'Failed to update specializations';
+      setError(msg);
+      toast.error('Update failed', msg);
     } finally {
       setIsSavingSpecs(false);
     }
@@ -189,8 +201,12 @@ export default function DoctorProfileManagementPage() {
       setInstitution('');
       setYearCompleted('');
       setBanner('Qualification added.');
+      toast.success('Qualification added');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to add qualification');
+      const msg =
+        err instanceof ApiClientError ? err.getReadableMessage() : 'Failed to add qualification';
+      setError(msg);
+      toast.error('Could not add qualification', msg);
     } finally {
       setIsAddingQual(false);
     }
@@ -234,8 +250,12 @@ export default function DoctorProfileManagementPage() {
       setServiceDuration('');
       setServiceFeeRupees('');
       setBanner('Service added.');
+      toast.success('Service added');
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to add service');
+      const msg =
+        err instanceof ApiClientError ? err.getReadableMessage() : 'Failed to add service';
+      setError(msg);
+      toast.error('Could not add service', msg);
     } finally {
       setIsAddingService(false);
     }

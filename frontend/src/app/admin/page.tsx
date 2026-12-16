@@ -4,10 +4,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import type { DoctorApprovalStatus } from '@hms/shared';
 import { AuthGuard } from '@/components/AuthGuard';
 import { PortalShell } from '@/components/PortalShell';
+import { useToast } from '@/components/ToastProvider';
 import { ApiClientError } from '@/lib/api-client';
 import { adminService, type AdminDoctorItem } from '@/services/admin.service';
 
 export default function AdminPortalPage() {
+  const toast = useToast();
   const [doctors, setDoctors] = useState<AdminDoctorItem[]>([]);
   const [statusFilter, setStatusFilter] = useState<DoctorApprovalStatus | ''>('');
   const [isLoading, setIsLoading] = useState(true);
@@ -51,9 +53,13 @@ export default function AdminPortalPage() {
         status,
         rejectionReason: rejectionReason?.trim() || undefined,
       });
+      toast.success(`Doctor account ${status.toLowerCase()}`);
       await loadDoctors();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Unable to update doctor status');
+      const msg =
+        err instanceof ApiClientError ? err.getReadableMessage() : 'Unable to update doctor status';
+      setError(msg);
+      toast.error('Approval update failed', msg);
     } finally {
       setBusyId(null);
     }

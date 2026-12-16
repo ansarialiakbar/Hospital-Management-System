@@ -21,7 +21,24 @@ export function createApp(): Express {
   );
 
   if (env.NODE_ENV !== 'test') {
-    app.use(pinoHttp({ logger }));
+    app.use(
+      pinoHttp({
+        logger,
+        serializers: {
+          req: (req) => ({ method: req.method, url: req.url }),
+          res: (res) => ({ statusCode: res.statusCode }),
+        },
+        customLogLevel: (_req, res, err) => {
+          if (err || res.statusCode >= 500) return 'error';
+          if (res.statusCode >= 400) return 'warn';
+          return 'info';
+        },
+        customSuccessMessage: (req, res, responseTime) =>
+          `${req.method} ${req.url} -> ${res.statusCode} (${Math.round(responseTime)}ms)`,
+        customErrorMessage: (req, res, err) =>
+          `${req.method} ${req.url} -> ${res.statusCode} (${err.message})`,
+      }),
+    );
   }
 
   app.use(cookieParser());

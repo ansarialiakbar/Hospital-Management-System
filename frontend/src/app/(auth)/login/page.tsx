@@ -3,33 +3,43 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ApiClientError } from '@/lib/api-client';
+import { useToast } from '@/components/ToastProvider';
 import { getDashboardPathForRole, useAuth } from '@/hooks/useAuth';
+import { ApiClientError, type FieldErrorMap } from '@/lib/api-client';
 import { authService } from '@/services/auth.service';
 
 export default function LoginPage() {
   const router = useRouter();
   const { setSession } = useAuth();
+  const toast = useToast();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrorMap>({});
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setFieldErrors({});
     setIsSubmitting(true);
 
     try {
       const me = await authService.login({ email, password });
       setSession(me);
+      toast.success('Signed in successfully');
       router.push(getDashboardPathForRole(me.user.role));
     } catch (err) {
-      setError(
-        err instanceof ApiClientError
-          ? err.message
-          : 'Unable to sign in right now. Please try again.',
-      );
+      if (err instanceof ApiClientError) {
+        setFieldErrors(err.getFieldErrors());
+        const msg = err.getReadableMessage();
+        setError(msg);
+        toast.error('Sign in failed', msg);
+      } else {
+        const msg = 'Unable to sign in right now. Please try again.';
+        setError(msg);
+        toast.error('Sign in failed', msg);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -47,7 +57,7 @@ export default function LoginPage() {
         </p>
 
         {error && (
-          <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
             {error}
           </div>
         )}
@@ -67,6 +77,9 @@ export default function LoginPage() {
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
               placeholder="you@example.com"
             />
+            {fieldErrors.email?.[0] && (
+              <p className="mt-1 text-xs text-rose-600">{fieldErrors.email[0]}</p>
+            )}
           </div>
 
           <div>
@@ -88,6 +101,9 @@ export default function LoginPage() {
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
               placeholder="••••••••"
             />
+            {fieldErrors.password?.[0] && (
+              <p className="mt-1 text-xs text-rose-600">{fieldErrors.password[0]}</p>
+            )}
           </div>
 
           <button

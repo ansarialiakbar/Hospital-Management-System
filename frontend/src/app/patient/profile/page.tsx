@@ -4,12 +4,14 @@ import React, { useEffect, useState } from 'react';
 import type { PatientProfile } from '@hms/shared';
 import { AuthGuard } from '@/components/AuthGuard';
 import { PortalShell } from '@/components/PortalShell';
+import { useToast } from '@/components/ToastProvider';
 import { useAuth } from '@/hooks/useAuth';
 import { ApiClientError } from '@/lib/api-client';
 import { patientService } from '@/services/patient.service';
 
 export default function PatientProfilePage() {
   const { session, refreshSession } = useAuth();
+  const toast = useToast();
   const [profile, setProfile] = useState<PatientProfile | null>(null);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -84,9 +86,12 @@ export default function PatientProfilePage() {
       });
       setProfile(updated);
       setMessage('Personal information saved successfully.');
+      toast.success('Profile saved', 'Your personal details have been updated.');
       await refreshSession();
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Failed to save profile');
+      const msg = err instanceof ApiClientError ? err.getReadableMessage() : 'Failed to save profile';
+      setError(msg);
+      toast.error('Failed to save profile', msg);
     } finally {
       setIsSaving(false);
     }

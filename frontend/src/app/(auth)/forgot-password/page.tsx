@@ -2,10 +2,12 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { useToast } from '@/components/ToastProvider';
 import { ApiClientError } from '@/lib/api-client';
 import { authService } from '@/services/auth.service';
 
 export default function ForgotPasswordPage() {
+  const toast = useToast();
   const [email, setEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -20,8 +22,12 @@ export default function ForgotPasswordPage() {
     try {
       const res = await authService.forgotPassword({ email });
       setSuccessMessage(res.message);
+      toast.success('Reset instructions sent', res.message);
     } catch (err) {
-      setError(err instanceof ApiClientError ? err.message : 'Unable to process request.');
+      const msg =
+        err instanceof ApiClientError ? err.getReadableMessage() : 'Unable to process request.';
+      setError(msg);
+      toast.error('Request failed', msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -44,7 +50,7 @@ export default function ForgotPasswordPage() {
           </div>
         )}
         {error && (
-          <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
             {error}
           </div>
         )}

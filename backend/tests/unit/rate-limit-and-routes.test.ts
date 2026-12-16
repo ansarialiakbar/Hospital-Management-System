@@ -15,6 +15,8 @@ describe('App Security & Rate Limiting', () => {
     expect(res.status).toBe(400);
     expect(res.body.success).toBe(false);
     expect(res.body.error.code).toBe('VALIDATION_ERROR');
+    expect(res.body.error.message).toContain('Email:');
+    expect(res.body.error.details.email).toBeDefined();
   });
 
   it('blocks unauthenticated access to protected patient, doctor, and admin routes', async () => {

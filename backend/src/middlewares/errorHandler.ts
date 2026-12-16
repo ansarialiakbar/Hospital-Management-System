@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 import { logger } from '../config/logger';
 import { AppError } from '../utils/errors';
+import { buildValidationSummary } from './validate';
 
 interface PgError extends Error {
   code?: string;
@@ -32,12 +33,13 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
   }
 
   if (err instanceof ZodError) {
+    const flattened = err.flatten();
     res.status(400).json({
       success: false,
       error: {
         code: 'VALIDATION_ERROR',
-        message: 'Validation failed',
-        details: err.flatten().fieldErrors,
+        message: buildValidationSummary(flattened.fieldErrors, flattened.formErrors),
+        details: flattened.fieldErrors,
       },
     });
     return;
