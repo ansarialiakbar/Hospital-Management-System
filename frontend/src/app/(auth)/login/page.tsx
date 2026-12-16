@@ -1,15 +1,16 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useToast } from '@/components/ToastProvider';
 import { getDashboardPathForRole, useAuth } from '@/hooks/useAuth';
 import { ApiClientError, type FieldErrorMap } from '@/lib/api-client';
 import { authService } from '@/services/auth.service';
 
-export default function LoginPage() {
+function LoginContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { setSession } = useAuth();
   const toast = useToast();
   const [email, setEmail] = useState('');
@@ -28,7 +29,12 @@ export default function LoginPage() {
       const me = await authService.login({ email, password });
       setSession(me);
       toast.success('Signed in successfully');
-      router.push(getDashboardPathForRole(me.user.role));
+      const nextParam = searchParams.get('next');
+      const safeNext =
+        nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')
+          ? nextParam
+          : getDashboardPathForRole(me.user.role);
+      router.push(safeNext);
     } catch (err) {
       if (err instanceof ApiClientError) {
         setFieldErrors(err.getFieldErrors());
@@ -123,5 +129,19 @@ export default function LoginPage() {
         </p>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
+          <div className="h-64 w-full max-w-md animate-pulse rounded-2xl border border-slate-200 bg-white" />
+        </div>
+      }
+    >
+      <LoginContent />
+    </Suspense>
   );
 }

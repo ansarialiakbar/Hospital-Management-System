@@ -2,8 +2,16 @@ import { Worker } from 'bullmq';
 import { QUEUE_NAMES } from '@hms/shared';
 import { createWorkerRedisConnection, workerDb, workerLogger } from './config';
 import { sweepPendingNotifications } from './jobs/schedulers';
+import {
+  expireBookingReservationById,
+  sweepExpiredBookingReservations,
+} from './processors/booking-expiry.processor';
 import { processNotificationById } from './processors/notification.processor';
-import { createQueues, type NotificationJobData } from './queues';
+import {
+  createQueues,
+  type BookingExpiryJobData,
+  type NotificationJobData,
+} from './queues';
 
 async function main(): Promise<void> {
   const connection = createWorkerRedisConnection();
@@ -24,9 +32,27 @@ async function main(): Promise<void> {
     workerLogger.error({ jobId: job?.id, err }, 'Notification worker job failed');
   });
 
+  const bookingExpiryWorker = new Worker<BookingExpiryJobData>(
+    QUEUE_NAMES.BOOKING_EXPIRY,
+    async (job) => {
+      await expireBookingReservationById(job.data.appointmentId);
+    },
+    {
+      connection,
+      concurrency: 5,
+    },
+  );
+
+  bookingExpiryWorker.on('failed', (job, err) => {
+    workerLogger.error({ jobId: job?.id, err }, 'Booking expiry worker job failed');
+  });
+
   const sweepTimer = setInterval(() => {
     void sweepPendingNotifications(queues.notificationsQueue).catch((err) => {
       workerLogger.error({ err }, 'Notification DB sweep failed');
+    });
+    void sweepExpiredBookingReservations().catch((err) => {
+      workerLogger.error({ err }, 'Booking expiry DB sweep failed');
     });
   }, 30_000);
 
@@ -35,6 +61,7 @@ async function main(): Promise<void> {
   const shutdown = async () => {
     clearInterval(sweepTimer);
     await notificationWorker.close();
+    await bookingExpiryWorker.close();
     await queues.notificationsQueue.close();
     await queues.bookingExpiryQueue.close();
     await queues.paymentReconciliationQueue.close();

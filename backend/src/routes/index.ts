@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { db } from '../config/db';
 import { adminRouter } from '../modules/admin/admin.routes';
+import { appointmentsRouter } from '../modules/appointments/appointments.routes';
 import { authRouter } from '../modules/auth/auth.routes';
 import { availabilityRouter } from '../modules/availability/availability.routes';
 import { doctorRouter } from '../modules/doctors/doctors.routes';
@@ -27,5 +28,6 @@ apiV1Router.use('/patients', patientsRouter);
 apiV1Router.use('/doctor', doctorRouter);
 apiV1Router.use('/availability', availabilityRouter);
 apiV1Router.use('/doctors', publicDoctorsRouter);
+apiV1Router.use('/appointments', appointmentsRouter);
 apiV1Router.use('/notifications', notificationsRouter);
 apiV1Router.use('/admin', adminRouter);

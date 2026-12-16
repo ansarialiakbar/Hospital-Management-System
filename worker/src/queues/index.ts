@@ -6,6 +6,10 @@ export interface NotificationJobData {
   notificationId: string;
 }
 
+export interface BookingExpiryJobData {
+  appointmentId: string;
+}
+
 export function createQueues(connection: IORedis) {
   const notificationsQueue = new Queue<NotificationJobData>(QUEUE_NAMES.NOTIFICATIONS, {
     connection,
@@ -17,7 +21,7 @@ export function createQueues(connection: IORedis) {
     },
   });
 
-  const bookingExpiryQueue = new Queue(QUEUE_NAMES.BOOKING_EXPIRY, {
+  const bookingExpiryQueue = new Queue<BookingExpiryJobData>(QUEUE_NAMES.BOOKING_EXPIRY, {
     connection,
   });
 

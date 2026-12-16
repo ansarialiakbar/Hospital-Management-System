@@ -31,6 +31,20 @@ export const passwordResetRateLimiter = rateLimit({
   },
 });
 
+export const bookingRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: isTest ? 1000 : 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMIT_EXCEEDED',
+      message: 'Too many booking attempts. Please slow down and try again shortly.',
+    },
+  },
+});
+
 export function createStrictAuthLimiter(maxRequests: number, windowMs = 15 * 60 * 1000) {
   return rateLimit({
     windowMs,

@@ -2,6 +2,7 @@ import { closeDb } from './config/db';
 import { env } from './config/env';
 import { logger } from './config/logger';
 import { closeRedis } from './config/redis';
+import { closeBookingExpiryQueue } from './modules/appointments/booking-expiry.queue';
 import { closeNotificationQueue } from './modules/notifications/notifications.queue';
 import { createApp } from './app';
 
@@ -14,6 +15,7 @@ const server = app.listen(env.PORT, () => {
 async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, 'Shutting down backend server');
   server.close(async () => {
+    await closeBookingExpiryQueue();
     await closeNotificationQueue();
     await closeRedis();
     await closeDb();
