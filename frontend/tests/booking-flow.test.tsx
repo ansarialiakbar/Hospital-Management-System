@@ -15,6 +15,10 @@ const {
   reserveBookingMock,
   getBookingDetailMock,
   releaseBookingMock,
+  createOrderMock,
+  verifyPaymentMock,
+  reconcilePaymentMock,
+  loadRazorpayMock,
 } = vi.hoisted(() => ({
   pushMock: vi.fn(),
   useAuthMock: vi.fn(),
@@ -25,6 +29,10 @@ const {
   reserveBookingMock: vi.fn(),
   getBookingDetailMock: vi.fn(),
   releaseBookingMock: vi.fn(),
+  createOrderMock: vi.fn(),
+  verifyPaymentMock: vi.fn(),
+  reconcilePaymentMock: vi.fn(),
+  loadRazorpayMock: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -67,6 +75,19 @@ vi.mock('@/services/booking.service', () => ({
     getDetail: getBookingDetailMock,
     release: releaseBookingMock,
   },
+}));
+
+vi.mock('@/services/payment.service', () => ({
+  paymentService: {
+    createOrder: createOrderMock,
+    verifyPayment: verifyPaymentMock,
+    reportFailure: vi.fn().mockResolvedValue({}),
+    reconcile: reconcilePaymentMock,
+  },
+}));
+
+vi.mock('@/lib/razorpay', () => ({
+  loadRazorpayCheckoutScript: loadRazorpayMock,
 }));
 
 const sampleDoctor: PublicDoctorDetail = {
@@ -115,7 +136,51 @@ const sampleDoctor: PublicDoctorDetail = {
   availableDates: [{ date: '2026-12-20', availableCount: 1 }],
 };
 
-describe('Appointment Booking Flow UI', () => {
+function makeBookingDetail(overrides?: Partial<BookingDetailResponse>): BookingDetailResponse {
+  return {
+    id: 'appt-99',
+    bookingReference: 'HMS-20261220-ABC123',
+    status: 'PENDING_PAYMENT',
+    appointmentDate: '2026-12-20',
+    scheduledStartUtc: '2026-12-20T04:30:00.000Z',
+    scheduledEndUtc: '2026-12-20T04:50:00.000Z',
+    estimatedDurationMins: 30,
+    consultationFeePaise: 75000,
+    reasonForVisit: 'Annual checkup',
+    reservationExpiresAt: new Date(Date.now() + 9 * 60 * 1000).toISOString(),
+    queueNumber: null,
+    doctor: {
+      id: 'doc-1',
+      slug: 'dr-rohan-cardio',
+      fullName: 'Dr. Rohan Cardio',
+      primarySpecialization: 'Cardiology',
+      clinicName: 'Heart Hub',
+      clinicAddress: '1 MG Road',
+      city: 'Bengaluru',
+      state: 'Karnataka',
+      timezone: 'Asia/Kolkata',
+    },
+    service: {
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'ECG Consultation',
+      durationMins: 30,
+      feePaise: 75000,
+    },
+    history: [
+      {
+        id: 'h1',
+        fromStatus: null,
+        toStatus: 'PENDING_PAYMENT',
+        reason: 'Temporary slot reservation created pending payment',
+        createdAt: new Date().toISOString(),
+      },
+    ],
+    payment: null,
+    ...overrides,
+  };
+}
+
+describe('Appointment Booking & Razorpay Payment Flow UI', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     listPublicDoctorSlotsMock.mockResolvedValue([
@@ -179,64 +244,118 @@ describe('Appointment Booking Flow UI', () => {
     expect(pushMock).toHaveBeenCalledWith('/patient/bookings/appt-99');
   });
 
-  it('renders booking review details, countdown, Phase 8 payment notice, and releases hold cleanly', async () => {
-    const detail: BookingDetailResponse = {
-      id: 'appt-99',
-      bookingReference: 'HMS-20261220-ABC123',
-      status: 'PENDING_PAYMENT',
-      appointmentDate: '2026-12-20',
-      scheduledStartUtc: '2026-12-20T04:30:00.000Z',
-      scheduledEndUtc: '2026-12-20T04:50:00.000Z',
-      estimatedDurationMins: 30,
-      consultationFeePaise: 75000,
-      reasonForVisit: 'Annual checkup',
-      reservationExpiresAt: new Date(Date.now() + 9 * 60 * 1000).toISOString(),
-      queueNumber: null,
-      doctor: {
-        id: 'doc-1',
-        slug: 'dr-rohan-cardio',
-        fullName: 'Dr. Rohan Cardio',
-        primarySpecialization: 'Cardiology',
-        clinicName: 'Heart Hub',
-        clinicAddress: '1 MG Road',
-        city: 'Bengaluru',
-        state: 'Karnataka',
-        timezone: 'Asia/Kolkata',
-      },
-      service: {
-        id: '11111111-1111-4111-8111-111111111111',
-        name: 'ECG Consultation',
-        durationMins: 30,
-        feePaise: 75000,
-      },
-      history: [
-        {
-          id: 'h1',
-          fromStatus: null,
-          toStatus: 'PENDING_PAYMENT',
-          reason: 'Temporary slot reservation created pending payment',
-          createdAt: new Date().toISOString(),
-        },
-      ],
-      payment: null,
-    };
+  it('opens Razorpay Checkout, verifies signature on backend, and displays confirmed appointment state', async () => {
+    getBookingDetailMock
+      .mockResolvedValueOnce(makeBookingDetail())
+      .mockResolvedValueOnce(
+        makeBookingDetail({
+          status: 'CONFIRMED',
+          reservationExpiresAt: null,
+          payment: {
+            id: 'pay-1',
+            status: 'CAPTURED',
+            amountPaise: 75000,
+            currency: 'INR',
+            razorpayOrderId: 'order_test_99',
+          },
+        }),
+      );
 
-    getBookingDetailMock.mockResolvedValue(detail);
-    releaseBookingMock.mockResolvedValue({ released: true });
+    createOrderMock.mockResolvedValue({
+      paymentId: 'pay-1',
+      appointmentId: 'appt-99',
+      bookingReference: 'HMS-20261220-ABC123',
+      razorpayOrderId: 'order_test_99',
+      razorpayKeyId: 'rzp_test_key',
+      amountPaise: 75000,
+      currency: 'INR',
+      mode: 'test',
+      status: 'CREATED',
+      alreadyCaptured: false,
+      prefill: { name: 'Patient', email: 'pat@hms.test', contact: null },
+    });
+    loadRazorpayMock.mockResolvedValue(true);
+    verifyPaymentMock.mockResolvedValue({
+      paymentId: 'pay-1',
+      appointmentId: 'appt-99',
+      appointmentStatus: 'CONFIRMED',
+      paymentStatus: 'CAPTURED',
+      receiptNumber: 'RCP-20261220-XYZ999',
+      verified: true,
+    });
+
+    class MockRazorpay {
+      private opts: { handler: (p: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => void };
+      constructor(opts: { handler: (p: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => void }) {
+        this.opts = opts;
+      }
+      on() {}
+      open() {
+        this.opts.handler({
+          razorpay_order_id: 'order_test_99',
+          razorpay_payment_id: 'pay_rzp_99',
+          razorpay_signature: 'sig_99',
+        });
+      }
+    }
+    window.Razorpay = MockRazorpay as unknown as typeof window.Razorpay;
 
     render(<PatientBookingReviewClient appointmentId="appt-99" />);
 
     expect(await screen.findByText('HMS-20261220-ABC123')).toBeInTheDocument();
-    expect(screen.getByText('Dr. Rohan Cardio')).toBeInTheDocument();
-    expect(screen.getByText('ECG Consultation')).toBeInTheDocument();
     expect(await screen.findByTestId('reservation-countdown')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Proceed to Payment/i })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: /Cancel Hold & Change Slot/i }));
+    const payButton = screen.getByRole('button', { name: /Proceed to Payment/i });
+    expect(payButton).toBeEnabled();
+    fireEvent.click(payButton);
 
     await waitFor(() => {
-      expect(releaseBookingMock).toHaveBeenCalledWith('appt-99');
+      expect(createOrderMock).toHaveBeenCalledWith('appt-99');
+      expect(verifyPaymentMock).toHaveBeenCalledWith({
+        appointmentId: 'appt-99',
+        razorpayOrderId: 'order_test_99',
+        razorpayPaymentId: 'pay_rzp_99',
+        razorpaySignature: 'sig_99',
+      });
     });
+
+    expect(await screen.findByText(/Appointment Confirmed & Paid/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Payment Receipt/i })).toHaveAttribute(
+      'href',
+      '/patient/payments',
+    );
+  });
+
+  it('supports checking uncertain payment status and releasing unpaid hold', async () => {
+    getBookingDetailMock.mockResolvedValue(
+      makeBookingDetail({
+        payment: {
+          id: 'pay-1',
+          status: 'CREATED',
+          amountPaise: 75000,
+          currency: 'INR',
+          razorpayOrderId: 'order_pending',
+        },
+      }),
+    );
+    reconcilePaymentMock.mockResolvedValue({
+      paymentId: 'pay-1',
+      appointmentId: 'appt-99',
+      appointmentStatus: 'PENDING_PAYMENT',
+      paymentStatus: 'CREATED',
+      reconciled: false,
+      message: 'No completed payment recorded on this order yet.',
+    });
+    releaseBookingMock.mockResolvedValue({ released: true });
+
+    render(<PatientBookingReviewClient appointmentId="appt-99" />);
+
+    const checkBtn = await screen.findByRole('button', { name: /Check Payment Status/i });
+    fireEvent.click(checkBtn);
+    await waitFor(() => expect(reconcilePaymentMock).toHaveBeenCalledWith('appt-99'));
+
+    fireEvent.click(screen.getByRole('button', { name: /Cancel Hold & Change Slot/i }));
+    await waitFor(() => expect(releaseBookingMock).toHaveBeenCalledWith('appt-99'));
     expect(pushMock).toHaveBeenCalledWith('/doctors/dr-rohan-cardio');
   });
 });

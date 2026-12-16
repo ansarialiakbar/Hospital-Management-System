@@ -10,6 +10,11 @@ export interface BookingExpiryJobData {
   appointmentId: string;
 }
 
+export interface PaymentReconciliationJobData {
+  appointmentId: string;
+  paymentId: string;
+}
+
 export function createQueues(connection: IORedis) {
   const notificationsQueue = new Queue<NotificationJobData>(QUEUE_NAMES.NOTIFICATIONS, {
     connection,
@@ -25,9 +30,12 @@ export function createQueues(connection: IORedis) {
     connection,
   });
 
-  const paymentReconciliationQueue = new Queue(QUEUE_NAMES.PAYMENT_RECONCILIATION, {
-    connection,
-  });
+  const paymentReconciliationQueue = new Queue<PaymentReconciliationJobData>(
+    QUEUE_NAMES.PAYMENT_RECONCILIATION,
+    {
+      connection,
+    },
+  );
 
   return {
     notificationsQueue,

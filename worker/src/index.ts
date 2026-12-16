@@ -8,9 +8,14 @@ import {
 } from './processors/booking-expiry.processor';
 import { processNotificationById } from './processors/notification.processor';
 import {
+  reconcilePaymentById,
+  sweepUncertainPayments,
+} from './processors/payment-reconciliation.processor';
+import {
   createQueues,
   type BookingExpiryJobData,
   type NotificationJobData,
+  type PaymentReconciliationJobData,
 } from './queues';
 
 async function main(): Promise<void> {
@@ -47,12 +52,30 @@ async function main(): Promise<void> {
     workerLogger.error({ jobId: job?.id, err }, 'Booking expiry worker job failed');
   });
 
+  const paymentReconciliationWorker = new Worker<PaymentReconciliationJobData>(
+    QUEUE_NAMES.PAYMENT_RECONCILIATION,
+    async (job) => {
+      await reconcilePaymentById(job.data.paymentId);
+    },
+    {
+      connection,
+      concurrency: 3,
+    },
+  );
+
+  paymentReconciliationWorker.on('failed', (job, err) => {
+    workerLogger.error({ jobId: job?.id, err }, 'Payment reconciliation worker job failed');
+  });
+
   const sweepTimer = setInterval(() => {
     void sweepPendingNotifications(queues.notificationsQueue).catch((err) => {
       workerLogger.error({ err }, 'Notification DB sweep failed');
     });
     void sweepExpiredBookingReservations().catch((err) => {
       workerLogger.error({ err }, 'Booking expiry DB sweep failed');
+    });
+    void sweepUncertainPayments().catch((err) => {
+      workerLogger.error({ err }, 'Payment reconciliation DB sweep failed');
     });
   }, 30_000);
 
@@ -62,6 +85,7 @@ async function main(): Promise<void> {
     clearInterval(sweepTimer);
     await notificationWorker.close();
     await bookingExpiryWorker.close();
+    await paymentReconciliationWorker.close();
     await queues.notificationsQueue.close();
     await queues.bookingExpiryQueue.close();
     await queues.paymentReconciliationQueue.close();

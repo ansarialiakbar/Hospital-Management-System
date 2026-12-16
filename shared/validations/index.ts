@@ -3,3 +3,4 @@ export * from './patient';
 export * from './doctor';
 export * from './availability';
 export * from './booking';
+export * from './payment';

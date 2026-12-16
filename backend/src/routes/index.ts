@@ -8,6 +8,7 @@ import { doctorRouter } from '../modules/doctors/doctors.routes';
 import { publicDoctorsRouter } from '../modules/doctors/public-doctors.routes';
 import { notificationsRouter } from '../modules/notifications/notifications.routes';
 import { patientsRouter } from '../modules/patients/patients.routes';
+import { paymentsRouter } from '../modules/payments/payments.routes';
 
 export const apiV1Router = Router();
 
@@ -29,5 +30,6 @@ apiV1Router.use('/doctor', doctorRouter);
 apiV1Router.use('/availability', availabilityRouter);
 apiV1Router.use('/doctors', publicDoctorsRouter);
 apiV1Router.use('/appointments', appointmentsRouter);
+apiV1Router.use('/payments', paymentsRouter);
 apiV1Router.use('/notifications', notificationsRouter);
 apiV1Router.use('/admin', adminRouter);

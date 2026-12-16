@@ -7,10 +7,12 @@ import {
   AlertTriangle,
   ArrowLeft,
   Calendar,
+  CheckCircle2,
   Clock,
   CreditCard,
   FileText,
   MapPin,
+  RefreshCw,
   ShieldCheck,
   Stethoscope,
 } from 'lucide-react';
@@ -23,7 +25,9 @@ import {
   formatCurrencyFromPaise,
   getAppointmentStatusMeta,
 } from '@/lib/format';
+import { loadRazorpayCheckoutScript } from '@/lib/razorpay';
 import { bookingService } from '@/services/booking.service';
+import { paymentService } from '@/services/payment.service';
 
 function formatCountdown(secondsLeft: number): string {
   const safeSeconds = Math.max(0, Math.floor(secondsLeft));
@@ -40,6 +44,9 @@ export function PatientBookingReviewClient({ appointmentId }: { appointmentId: s
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isReleasing, setIsReleasing] = useState(false);
+  const [isInitiatingPayment, setIsInitiatingPayment] = useState(false);
+  const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
+  const [isReconciling, setIsReconciling] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
 
   const loadBooking = useCallback(async () => {
@@ -97,6 +104,136 @@ export function PatientBookingReviewClient({ appointmentId }: { appointmentId: s
     }
   };
 
+  const handleReconcilePayment = async () => {
+    if (!booking) return;
+    setIsReconciling(true);
+    try {
+      const result = await paymentService.reconcile(booking.id);
+      if (result.appointmentStatus === 'CONFIRMED') {
+        toast.success('Appointment Confirmed', result.message);
+      } else {
+        toast.info('Payment Status Checked', result.message);
+      }
+      await loadBooking();
+    } catch (err) {
+      toast.error(
+        'Status check failed',
+        err instanceof ApiClientError ? err.getReadableMessage() : 'Unable to check payment status.',
+      );
+    } finally {
+      setIsReconciling(false);
+    }
+  };
+
+  const handlePayWithRazorpay = async () => {
+    if (!booking) return;
+    setIsInitiatingPayment(true);
+    try {
+      const order = await paymentService.createOrder(booking.id);
+      if (order.alreadyCaptured) {
+        toast.success('Appointment Confirmed', 'Your payment is already verified.');
+        await loadBooking();
+        return;
+      }
+
+      const loaded = await loadRazorpayCheckoutScript();
+      if (!loaded || typeof window === 'undefined' || !window.Razorpay) {
+        toast.error(
+          'Checkout unavailable',
+          'Could not load Razorpay Checkout. Check your internet connection or ad blocker.',
+        );
+        return;
+      }
+
+      const rzp = new window.Razorpay({
+        key: order.razorpayKeyId,
+        amount: order.amountPaise,
+        currency: order.currency,
+        name: 'HMS Health',
+        description: `${booking.doctor.fullName} · ${booking.bookingReference}`,
+        order_id: order.razorpayOrderId,
+        prefill: {
+          name: order.prefill.name,
+          email: order.prefill.email,
+          contact: order.prefill.contact ?? undefined,
+        },
+        notes: {
+          appointmentId: booking.id,
+          bookingReference: order.bookingReference,
+        },
+        theme: { color: '#0f766e' },
+        handler: async (response) => {
+          setIsVerifyingPayment(true);
+          try {
+            const verification = await paymentService.verifyPayment({
+              appointmentId: booking.id,
+              razorpayOrderId: response.razorpay_order_id,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpaySignature: response.razorpay_signature,
+            });
+            if (verification.verified) {
+              toast.success(
+                'Appointment Confirmed',
+                `Booking ${booking.bookingReference} is confirmed.`,
+              );
+            } else {
+              toast.info(
+                'Payment Authorized',
+                'Awaiting final payment capture confirmation from Razorpay.',
+              );
+            }
+          } catch (err) {
+            toast.error(
+              'Payment verification error',
+              err instanceof ApiClientError
+                ? err.getReadableMessage()
+                : 'Could not verify payment automatically. Use Check Payment Status to reconcile.',
+            );
+          } finally {
+            setIsVerifyingPayment(false);
+            await loadBooking();
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            toast.info(
+              'Payment checkout closed',
+              'If you completed payment, click Check Payment Status below to verify confirmation.',
+            );
+            void loadBooking();
+          },
+        },
+      });
+
+      rzp.on('payment.failed', (failurePayload) => {
+        const code = failurePayload.error?.code ?? 'PAYMENT_FAILED';
+        const description =
+          failurePayload.error?.description ?? 'Payment failed during checkout.';
+        toast.error('Payment failed', description);
+        void paymentService
+          .reportFailure({
+            appointmentId: booking.id,
+            razorpayOrderId: order.razorpayOrderId,
+            code,
+            description,
+          })
+          .finally(() => {
+            void loadBooking();
+          });
+      });
+
+      rzp.open();
+    } catch (err) {
+      toast.error(
+        'Could not start payment',
+        err instanceof ApiClientError ? err.getReadableMessage() : 'Please try again.',
+      );
+      await loadBooking();
+    } finally {
+      setIsInitiatingPayment(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="space-y-4">
@@ -130,9 +267,39 @@ export function PatientBookingReviewClient({ appointmentId }: { appointmentId: s
     booking.status === 'PENDING_PAYMENT' && (secondsLeft === null || secondsLeft > 0);
   const isExpiredState =
     booking.status === 'EXPIRED' || (booking.status === 'PENDING_PAYMENT' && secondsLeft === 0);
+  const isPaymentProtected =
+    booking.payment?.status === 'AUTHORIZED' || booking.payment?.status === 'CAPTURED';
 
   return (
     <div className="space-y-6">
+      {booking.status === 'CONFIRMED' && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-emerald-950">
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+            <div>
+              <p className="text-sm font-semibold">Appointment Confirmed &amp; Paid</p>
+              <p className="text-xs text-emerald-800">
+                Your payment has been verified on the server for booking {booking.bookingReference}.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/patient/appointments"
+              className="rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+            >
+              View Appointments
+            </Link>
+            <Link
+              href="/patient/payments"
+              className="rounded-lg border border-emerald-300 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100/60"
+            >
+              Payment Receipt
+            </Link>
+          </div>
+        </div>
+      )}
+
       {isHoldActive && (
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-amber-900">
           <div className="flex items-start gap-3">
@@ -316,30 +483,63 @@ export function PatientBookingReviewClient({ appointmentId }: { appointmentId: s
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700">
                   <div className="flex items-center gap-1.5 font-semibold text-slate-900">
                     <CreditCard className="h-4 w-4 text-teal-700" />
-                    Razorpay Checkout (Phase 8)
+                    Secure Razorpay Standard Checkout
                   </div>
                   <p className="mt-1">
-                    Server-side reservation and concurrency locking are active. Online Razorpay
-                    Order creation and signature verification connect in Phase 8.
+                    {booking.payment?.status === 'AUTHORIZED'
+                      ? 'Your payment is authorized and awaiting capture confirmation. Use Check Payment Status before initiating another payment.'
+                      : 'Complete payment securely via UPI, Cards, Netbanking, or Wallets. Your appointment confirms once the backend verifies the Razorpay signature and payment capture.'}
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  disabled
-                  aria-disabled="true"
-                  className="w-full cursor-not-allowed rounded-lg bg-teal-700/60 px-4 py-2.5 text-sm font-semibold text-white"
-                >
-                  Proceed to Payment (Activates in Phase 8)
-                </button>
+                {booking.payment?.status !== 'AUTHORIZED' && (
+                  <button
+                    type="button"
+                    onClick={() => void handlePayWithRazorpay()}
+                    disabled={isInitiatingPayment || isVerifyingPayment || isReleasing}
+                    className="w-full rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isVerifyingPayment
+                      ? 'Verifying Payment...'
+                      : isInitiatingPayment
+                        ? 'Opening Razorpay Checkout...'
+                        : `Proceed to Payment (${formatCurrencyFromPaise(booking.consultationFeePaise)})`}
+                  </button>
+                )}
+
+                {booking.payment && (
+                  <button
+                    type="button"
+                    onClick={() => void handleReconcilePayment()}
+                    disabled={isReconciling || isVerifyingPayment}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-60"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${isReconciling ? 'animate-spin' : ''}`} />
+                    {isReconciling ? 'Checking Payment Status...' : 'Check Payment Status'}
+                  </button>
+                )}
 
                 <button
                   type="button"
                   onClick={() => void handleReleaseHold()}
-                  disabled={isReleasing}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                  disabled={isReleasing || isPaymentProtected || isVerifyingPayment}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {isReleasing ? 'Releasing Hold...' : 'Cancel Hold & Change Slot'}
+                </button>
+              </div>
+            )}
+
+            {isExpiredState && booking.payment && (
+              <div className="mt-5">
+                <button
+                  type="button"
+                  onClick={() => void handleReconcilePayment()}
+                  disabled={isReconciling}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-60"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${isReconciling ? 'animate-spin' : ''}`} />
+                  {isReconciling ? 'Reconciling Payment...' : 'Already Paid? Check Payment Status'}
                 </button>
               </div>
             )}

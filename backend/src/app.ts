@@ -42,6 +42,11 @@ export function createApp(): Express {
   }
 
   app.use(cookieParser());
+  // Preserve exact raw JSON bytes for Razorpay webhook HMAC-SHA256 verification
+  app.use(
+    '/api/v1/payments/webhook/razorpay',
+    express.raw({ type: 'application/json', limit: '1mb' }),
+  );
   app.use(express.json({ limit: '1mb' }));
 
   app.use('/api/v1', apiV1Router);

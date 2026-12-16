@@ -20,6 +20,11 @@ const workerEnvSchema = z.object({
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().optional(),
   SMTP_FROM: z.string().default('no-reply@hms.local'),
+  RAZORPAY_MODE: z.enum(['test', 'live']).default('test'),
+  RAZORPAY_TEST_KEY_ID: z.string().optional(),
+  RAZORPAY_TEST_KEY_SECRET: z.string().optional(),
+  RAZORPAY_LIVE_KEY_ID: z.string().optional(),
+  RAZORPAY_LIVE_KEY_SECRET: z.string().optional(),
 });
 
 const parsed = workerEnvSchema.safeParse(process.env);

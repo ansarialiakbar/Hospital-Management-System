@@ -33,6 +33,13 @@ const envSchema = z.object({
     .optional()
     .transform((v) => v === 'true'),
   PASSWORD_RESET_EXPIRES_MINUTES: z.coerce.number().int().min(5).max(120).default(30),
+  RAZORPAY_MODE: z.enum(['test', 'live']).default('test'),
+  RAZORPAY_TEST_KEY_ID: z.string().optional(),
+  RAZORPAY_TEST_KEY_SECRET: z.string().optional(),
+  RAZORPAY_TEST_WEBHOOK_SECRET: z.string().optional(),
+  RAZORPAY_LIVE_KEY_ID: z.string().optional(),
+  RAZORPAY_LIVE_KEY_SECRET: z.string().optional(),
+  RAZORPAY_LIVE_WEBHOOK_SECRET: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -42,3 +49,33 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
+
+export interface RazorpayCredentials {
+  mode: 'test' | 'live';
+  keyId: string;
+  keySecret: string;
+  webhookSecret: string;
+}
+
+export function getRazorpayCredentials(): RazorpayCredentials {
+  const isLive = env.RAZORPAY_MODE === 'live';
+  const keyId = (isLive ? env.RAZORPAY_LIVE_KEY_ID : env.RAZORPAY_TEST_KEY_ID)?.trim() ?? '';
+  const keySecret =
+    (isLive ? env.RAZORPAY_LIVE_KEY_SECRET : env.RAZORPAY_TEST_KEY_SECRET)?.trim() ?? '';
+  const webhookSecret =
+    (isLive ? env.RAZORPAY_LIVE_WEBHOOK_SECRET : env.RAZORPAY_TEST_WEBHOOK_SECRET)?.trim() ?? '';
+
+  if (isLive && keyId && !keyId.startsWith('rzp_live_')) {
+    throw new Error('RAZORPAY_LIVE_KEY_ID must be a live key (rzp_live_...) when RAZORPAY_MODE=live');
+  }
+  if (!isLive && keyId && !keyId.startsWith('rzp_test_')) {
+    throw new Error('RAZORPAY_TEST_KEY_ID must be a test key (rzp_test_...) when RAZORPAY_MODE=test');
+  }
+
+  return {
+    mode: env.RAZORPAY_MODE,
+    keyId,
+    keySecret,
+    webhookSecret,
+  };
+}

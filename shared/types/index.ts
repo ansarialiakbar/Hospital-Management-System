@@ -4,3 +4,4 @@ export * from './patient-dashboard';
 export * from './doctor-dashboard';
 export * from './availability';
 export * from './booking';
+export * from './payment';
