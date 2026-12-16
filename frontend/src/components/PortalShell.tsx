@@ -16,6 +16,7 @@ const PATIENT_NAV = [
 const DOCTOR_NAV = [
   { href: '/doctor', label: 'Overview' },
   { href: '/doctor/profile', label: 'Edit Profile' },
+  { href: '/doctor/availability', label: 'Availability' },
   { href: '/doctor/appointments', label: 'Appointments' },
   { href: '/doctor/preview', label: 'Profile Preview' },
 ];

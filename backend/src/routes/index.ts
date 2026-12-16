@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../config/db';
 import { adminRouter } from '../modules/admin/admin.routes';
 import { authRouter } from '../modules/auth/auth.routes';
+import { availabilityRouter } from '../modules/availability/availability.routes';
 import { doctorRouter } from '../modules/doctors/doctors.routes';
 import { publicDoctorsRouter } from '../modules/doctors/public-doctors.routes';
 import { notificationsRouter } from '../modules/notifications/notifications.routes';
@@ -24,6 +25,7 @@ apiV1Router.get('/health', async (_req, res) => {
 apiV1Router.use('/auth', authRouter);
 apiV1Router.use('/patients', patientsRouter);
 apiV1Router.use('/doctor', doctorRouter);
+apiV1Router.use('/availability', availabilityRouter);
 apiV1Router.use('/doctors', publicDoctorsRouter);
 apiV1Router.use('/notifications', notificationsRouter);
 apiV1Router.use('/admin', adminRouter);

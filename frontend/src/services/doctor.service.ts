@@ -10,6 +10,7 @@ import type {
   DoctorSpecializationItem,
   DoctorSpecializationsSyncInput,
   PaginatedResponse,
+  PublicAvailableSlot,
   PublicDoctorDetail,
   PublicDoctorSummary,
   SpecializationItem,
@@ -95,5 +96,10 @@ export const doctorService = {
   },
   getPublicDoctorBySlug(slug: string) {
     return apiFetch<PublicDoctorDetail>(`/doctors/${encodeURIComponent(slug)}`);
+  },
+  listPublicDoctorSlots(idOrSlug: string, date: string) {
+    return apiFetch<PublicAvailableSlot[]>(
+      `/doctors/${encodeURIComponent(idOrSlug)}/slots?date=${encodeURIComponent(date)}`,
+    );
   },
 };

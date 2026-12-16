@@ -15,6 +15,11 @@ publicDoctorsRouter.get(
 );
 
 publicDoctorsRouter.get(
+  '/:idOrSlug/slots',
+  asyncHandler((req, res) => publicDoctorsController.listAvailableSlots(req, res)),
+);
+
+publicDoctorsRouter.get(
   '/:slug',
   asyncHandler((req, res) => publicDoctorsController.getDoctorBySlug(req, res)),
 );

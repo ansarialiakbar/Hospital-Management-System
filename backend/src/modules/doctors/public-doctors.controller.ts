@@ -1,7 +1,8 @@
 import type { Request, Response } from 'express';
-import { publicDoctorsQuerySchema } from '@hms/shared';
+import { doctorSlotsDateQuerySchema, publicDoctorsQuerySchema } from '@hms/shared';
 import { BadRequestError } from '../../utils/errors';
 import { sendSuccess } from '../../utils/response';
+import { availabilityService } from '../availability/availability.service';
 import { doctorsService } from './doctors.service';
 
 export class PublicDoctorsController {
@@ -31,6 +32,24 @@ export class PublicDoctorsController {
     }
     const doctor = await doctorsService.getPublicDoctorBySlug(slug);
     sendSuccess(res, doctor);
+  }
+
+  async listAvailableSlots(req: Request, res: Response): Promise<void> {
+    const idOrSlug = String(req.params.idOrSlug ?? '').trim();
+    if (!idOrSlug) {
+      throw new BadRequestError('Doctor identifier is required', 'INVALID_DOCTOR_ID');
+    }
+    const parsed = doctorSlotsDateQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      throw new BadRequestError(
+        'Date query parameter (YYYY-MM-DD) is required',
+        'VALIDATION_ERROR',
+        parsed.error.flatten().fieldErrors,
+      );
+    }
+
+    const slots = await availabilityService.listPublicSlotsForDoctor(idOrSlug, parsed.data.date);
+    sendSuccess(res, slots);
   }
 }
 
