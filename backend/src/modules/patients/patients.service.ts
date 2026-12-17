@@ -13,6 +13,7 @@ import type {
   SlotStatus,
 } from '@hms/shared';
 import { db } from '../../config/db';
+import { emitQueueUpdated } from '../../realtime/socket';
 import { BadRequestError, ConflictError, NotFoundError } from '../../utils/errors';
 import { evaluatePatientCancellationPolicy } from '../../utils/policy';
 import { dispatchNotificationJob } from '../notifications/notifications.queue';
@@ -197,12 +198,24 @@ export class PatientsService {
         status: 'CANCELLED_BY_PATIENT' as const,
         refundTier: policy.tierLabel,
         refundAmountPaise: policy.refundAmountPaise,
+        doctorId: appointment.doctor_id,
+        appointmentDate: appointment.appointment_date
+          ? String(appointment.appointment_date).slice(0, 10)
+          : null,
       };
     });
 
     await Promise.allSettled(notificationIds.map((id) => dispatchNotificationJob(id)));
+    if (outcome.doctorId && outcome.appointmentDate) {
+      emitQueueUpdated(outcome.doctorId, outcome.appointmentDate);
+    }
     await notificationsService.notifyDoctorAppointmentCancelled(appointmentId, input.reason);
-    return outcome;
+    return {
+      appointmentId: outcome.appointmentId,
+      status: outcome.status,
+      refundTier: outcome.refundTier,
+      refundAmountPaise: outcome.refundAmountPaise,
+    };
   }
 
   async rescheduleAppointment(
@@ -341,10 +354,17 @@ export class PatientsService {
       return {
         previousStartUtc: new Date(appointment.scheduled_start_utc),
         newStartUtc: new Date(newSlot.start_time_utc),
+        doctorId: appointment.doctor_id,
+        oldDateStr: oldApptDateStr,
+        newDateStr: newSlotDateStr,
       };
     });
 
     await Promise.allSettled(notificationIds.map((id) => dispatchNotificationJob(id)));
+    emitQueueUpdated(rescheduledDates.doctorId, rescheduledDates.oldDateStr);
+    if (rescheduledDates.newDateStr !== rescheduledDates.oldDateStr) {
+      emitQueueUpdated(rescheduledDates.doctorId, rescheduledDates.newDateStr);
+    }
     await notificationsService.notifyDoctorAppointmentRescheduled(
       appointmentId,
       rescheduledDates.previousStartUtc,

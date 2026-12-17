@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { Calendar, Clock, MapPin, Stethoscope } from 'lucide-react';
 import type { PatientAppointmentItem } from '@hms/shared';
 import {
@@ -92,9 +93,22 @@ export function AppointmentCard({ appointment, onCancel, onReschedule }: Appoint
         </div>
       )}
 
-      {canModify && (onCancel || onReschedule) && (
+      {(canModify && (onCancel || onReschedule)) ||
+      appointment.status === 'CONFIRMED' ||
+      appointment.status === 'ARRIVED' ||
+      appointment.status === 'IN_CONSULTATION' ? (
         <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
-          {onReschedule && (
+          {(appointment.status === 'CONFIRMED' ||
+            appointment.status === 'ARRIVED' ||
+            appointment.status === 'IN_CONSULTATION') && (
+            <Link
+              href={`/patient/queue?appointmentId=${appointment.id}`}
+              className="rounded-lg border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-900 hover:bg-teal-100"
+            >
+              Live Queue Tracker
+            </Link>
+          )}
+          {canModify && onReschedule && (
             <button
               type="button"
               onClick={() => onReschedule(appointment)}
@@ -103,7 +117,7 @@ export function AppointmentCard({ appointment, onCancel, onReschedule }: Appoint
               Reschedule
             </button>
           )}
-          {onCancel && (
+          {canModify && onCancel && (
             <button
               type="button"
               onClick={() => onCancel(appointment)}
@@ -113,7 +127,7 @@ export function AppointmentCard({ appointment, onCancel, onReschedule }: Appoint
             </button>
           )}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

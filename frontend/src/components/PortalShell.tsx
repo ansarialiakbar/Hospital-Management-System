@@ -8,6 +8,7 @@ import { useAuth } from '@/hooks/useAuth';
 const PATIENT_NAV = [
   { href: '/patient', label: 'Overview' },
   { href: '/patient/appointments', label: 'Appointments' },
+  { href: '/patient/queue', label: 'Live Queue' },
   { href: '/patient/payments', label: 'Payments & Receipts' },
   { href: '/patient/notifications', label: 'Notifications' },
   { href: '/patient/profile', label: 'Profile' },
@@ -15,6 +16,7 @@ const PATIENT_NAV = [
 
 const DOCTOR_NAV = [
   { href: '/doctor', label: 'Overview' },
+  { href: '/doctor/queue', label: 'Live Queue' },
   { href: '/doctor/profile', label: 'Edit Profile' },
   { href: '/doctor/availability', label: 'Availability' },
   { href: '/doctor/appointments', label: 'Appointments' },

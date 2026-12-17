@@ -268,6 +268,53 @@ export class NotificationsService {
       );
     }
   }
+
+  async notifyTurnApproaching(
+    appointmentId: string,
+    patientsAhead: number,
+    estimatedWaitMins: number | null,
+  ): Promise<void> {
+    try {
+      const ctx = await notificationsRepository.findAppointmentNotificationContext(appointmentId);
+      if (!ctx) return;
+
+      const clinicLabel = this.buildClinicAddressLabel(ctx);
+      const waitLabel =
+        estimatedWaitMins !== null ? `Estimated wait: ~${estimatedWaitMins} mins.` : '';
+      const positionText =
+        patientsAhead === 0
+          ? 'You are next in line for consultation.'
+          : `Only ${patientsAhead} patient(s) are ahead of you.`;
+
+      const ids = await notificationsRepository.enqueueMultiChannelNotifications({
+        userId: ctx.patientUserId,
+        email: ctx.patientEmail,
+        phone: ctx.patientPhone,
+        appointmentId: ctx.appointmentId,
+        eventType: 'TURN_APPROACHING',
+        subject: `Your Turn Is Approaching (${ctx.bookingReference}) · ${ctx.doctorName}`,
+        body: [
+          `Hello ${ctx.patientName},`,
+          `Your consultation with ${ctx.doctorName} (${ctx.bookingReference}) is approaching soon.`,
+          `${positionText} ${waitLabel}`.trim(),
+          `Please ensure you are ready at ${clinicLabel}.`,
+        ].join('\n'),
+        shortText: `HMS Queue Alert: Ref ${ctx.bookingReference} — ${positionText} ${waitLabel}`.trim(),
+        payload: {
+          bookingReference: ctx.bookingReference,
+          patientsAhead,
+          estimatedWaitMins,
+        },
+        dedupeByEventAndAppointment: true,
+      });
+      await dispatchIdsSafely(ids);
+    } catch (err) {
+      logger.error(
+        { err, appointmentId },
+        'Non-fatal error dispatching turn approaching notification',
+      );
+    }
+  }
 }
 
 export const notificationsService = new NotificationsService();

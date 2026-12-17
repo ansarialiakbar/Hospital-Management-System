@@ -14,10 +14,12 @@ import {
 } from '@hms/shared';
 import { db } from '../../config/db';
 import { logger } from '../../config/logger';
+import { emitQueueUpdated } from '../../realtime/socket';
 import { generateReceiptNumber } from '../../utils/booking';
 import { BadRequestError, ConflictError, NotFoundError } from '../../utils/errors';
 import { notificationsService } from '../notifications/notifications.service';
 import { patientsRepository } from '../patients/patients.repository';
+import { assignNextQueueNumberInTrx } from '../queue/queue.service';
 import { dispatchPaymentReconciliationJob } from './payment-reconciliation.queue';
 import {
   defaultRazorpayGateway,
@@ -35,6 +37,7 @@ interface AppointmentLockRow {
   slot_id: string;
   appointment_date: string | Date;
   status: AppointmentStatus;
+  queue_number: number | null;
   consultation_fee_paise: number;
   reservation_expires_at: Date | string | null;
 }
@@ -175,9 +178,14 @@ export class PaymentsService {
             version: trx.raw('version + 1'),
           });
 
+        const apptDateStr = String(appt.appointment_date).slice(0, 10);
+        const queueNumber =
+          appt.queue_number ?? (await assignNextQueueNumberInTrx(trx, appt.doctor_id, apptDateStr));
+
         await trx('appointments').where({ id: appt.id }).update({
           status: 'CONFIRMED',
           reservation_expires_at: null,
+          queue_number: queueNumber,
         });
 
         await trx('appointment_status_history').insert({
@@ -190,6 +198,7 @@ export class PaymentsService {
             razorpayOrderId: paymentRow.razorpay_order_id,
             razorpayPaymentId: rzpPayment.id,
             receiptNumber,
+            queueNumber,
           }),
         });
 
@@ -689,6 +698,12 @@ export class PaymentsService {
 
     if (verifiedResult.verified && verifiedResult.appointmentStatus === 'CONFIRMED') {
       await notificationsService.notifyAppointmentConfirmed(verifiedResult.appointmentId);
+      const apptMeta = await db('appointments')
+        .where({ id: verifiedResult.appointmentId })
+        .first<{ doctor_id: string; appointment_date: string | Date }>('doctor_id', 'appointment_date');
+      if (apptMeta) {
+        emitQueueUpdated(apptMeta.doctor_id, String(apptMeta.appointment_date).slice(0, 10));
+      }
     }
 
     return {
@@ -826,6 +841,12 @@ export class PaymentsService {
 
     if (outcome.reconciled && outcome.appointmentStatus === 'CONFIRMED') {
       await notificationsService.notifyAppointmentConfirmed(outcome.appointmentId);
+      const apptMeta = await db('appointments')
+        .where({ id: outcome.appointmentId })
+        .first<{ doctor_id: string; appointment_date: string | Date }>('doctor_id', 'appointment_date');
+      if (apptMeta) {
+        emitQueueUpdated(apptMeta.doctor_id, String(apptMeta.appointment_date).slice(0, 10));
+      }
     }
 
     return outcome;
@@ -1038,6 +1059,12 @@ export class PaymentsService {
 
     if (confirmedAppointmentId) {
       await notificationsService.notifyAppointmentConfirmed(confirmedAppointmentId);
+      const apptMeta = await db('appointments')
+        .where({ id: confirmedAppointmentId })
+        .first<{ doctor_id: string; appointment_date: string | Date }>('doctor_id', 'appointment_date');
+      if (apptMeta) {
+        emitQueueUpdated(apptMeta.doctor_id, String(apptMeta.appointment_date).slice(0, 10));
+      }
     }
 
     return { received: true, status: finalProcessingStatus };
