@@ -30,7 +30,12 @@ function getNotificationQueue(): Queue<NotificationJobPayload> {
 export async function dispatchNotificationJob(notificationId: string): Promise<void> {
   try {
     const queue = getNotificationQueue();
-    await queue.add('send-notification', { notificationId }, { jobId: notificationId });
+    await Promise.race([
+      queue.add('send-notification', { notificationId }, { jobId: notificationId }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('BullMQ dispatch timed out')), 1500),
+      ),
+    ]);
   } catch (err) {
     // Notification remains persisted in PostgreSQL as PENDING for worker recovery
     logger.warn({ err, notificationId }, 'BullMQ notification dispatch skipped or failed; persisted in DB');

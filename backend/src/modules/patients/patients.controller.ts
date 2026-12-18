@@ -59,6 +59,15 @@ export class PatientsController {
     sendSuccess(res, slots);
   }
 
+  async getRescheduleSessions(req: Request, res: Response): Promise<void> {
+    if (!req.authUser) throw new UnauthorizedError();
+    const parsedId = uuidSchema.safeParse(req.params.appointmentId);
+    if (!parsedId.success) throw new BadRequestError('Invalid appointment ID', 'INVALID_ID');
+
+    const sessions = await patientsService.getRescheduleSessions(req.authUser.id, parsedId.data);
+    sendSuccess(res, sessions);
+  }
+
   async cancelAppointment(req: Request, res: Response): Promise<void> {
     if (!req.authUser) throw new UnauthorizedError();
     const parsedId = uuidSchema.safeParse(req.params.appointmentId);

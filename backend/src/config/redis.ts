@@ -9,6 +9,16 @@ export function getRedisConnection(): IORedis {
       maxRetriesPerRequest: null,
       lazyConnect: true,
       enableOfflineQueue: false,
+      connectTimeout: 2000,
+      retryStrategy: (times) => {
+        if (env.NODE_ENV === 'test' && times > 1) {
+          return null;
+        }
+        return Math.min(times * 250, 3000);
+      },
+    });
+    redisClient.on('error', () => {
+      // Handled gracefully by callers; prevents unhandled error events crashing Node
     });
   }
   return redisClient;

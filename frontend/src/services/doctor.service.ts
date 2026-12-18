@@ -12,6 +12,7 @@ import type {
   PaginatedResponse,
   PublicAvailableSlot,
   PublicDoctorDetail,
+  PublicDoctorSession,
   PublicDoctorSummary,
   SpecializationItem,
   UpdateDoctorProfileSetupInput,
@@ -122,6 +123,11 @@ export const doctorService = {
   listPublicDoctorSlots(idOrSlug: string, date: string) {
     return apiFetch<PublicAvailableSlot[]>(
       `/doctors/${encodeURIComponent(idOrSlug)}/slots?date=${encodeURIComponent(date)}`,
+    );
+  },
+  listPublicDoctorSessions(idOrSlug: string, date: string) {
+    return apiFetch<PublicDoctorSession[]>(
+      `/doctors/${encodeURIComponent(idOrSlug)}/sessions?date=${encodeURIComponent(date)}`,
     );
   },
 };

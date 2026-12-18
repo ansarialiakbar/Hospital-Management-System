@@ -8,12 +8,12 @@ const {
   listSpecializationsMock,
   listPublicLocationsMock,
   listPublicDoctorsMock,
-  listPublicDoctorSlotsMock,
+  listPublicDoctorSessionsMock,
 } = vi.hoisted(() => ({
   listSpecializationsMock: vi.fn(),
   listPublicLocationsMock: vi.fn(),
   listPublicDoctorsMock: vi.fn(),
-  listPublicDoctorSlotsMock: vi.fn(),
+  listPublicDoctorSessionsMock: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -41,7 +41,7 @@ vi.mock('@/services/doctor.service', () => ({
     listSpecializations: listSpecializationsMock,
     listPublicLocations: listPublicLocationsMock,
     listPublicDoctors: listPublicDoctorsMock,
-    listPublicDoctorSlots: listPublicDoctorSlotsMock,
+    listPublicDoctorSessions: listPublicDoctorSessionsMock,
   },
 }));
 
@@ -82,20 +82,24 @@ describe('Doctor Search & Public Profile UI', () => {
     render(<PublicDoctorsDirectoryPage />);
 
     expect(await screen.findByText('Dr. Rohan Cardio')).toBeInTheDocument();
-    expect(screen.getByText(/6 in 7d/)).toBeInTheDocument();
+    expect(screen.getByText(/Available from/i)).toBeInTheDocument();
     expect(screen.getByLabelText('Search by doctor name or treatment')).toBeInTheDocument();
     expect(screen.getByLabelText('Filter by specialization')).toBeInTheDocument();
     expect(screen.getByLabelText('Filter by location')).toBeInTheDocument();
     expect(screen.getByLabelText('Filter by availability')).toBeInTheDocument();
   });
 
-  it('renders dynamic doctor detail with available date pills and slots', async () => {
-    listPublicDoctorSlotsMock.mockResolvedValue([
+  it('renders dynamic doctor detail with available dates and clinic sessions', async () => {
+    listPublicDoctorSessionsMock.mockResolvedValue([
       {
-        id: 'slot-1',
-        slotDate: '2026-12-20',
+        availabilityId: 'avail-1',
+        date: '2026-12-20',
+        scheduleType: 'WEEKLY_RECURRING',
+        startTime: '10:00',
+        endTime: '12:00',
         startTimeUtc: '2026-12-20T04:30:00.000Z',
-        endTimeUtc: '2026-12-20T04:50:00.000Z',
+        endTimeUtc: '2026-12-20T06:30:00.000Z',
+        label: 'Morning Session',
       },
     ]);
 
@@ -134,14 +138,15 @@ describe('Doctor Search & Public Profile UI', () => {
             },
           ],
           services: [],
-          availableDates: [{ date: '2026-12-20', availableCount: 2 }],
+          availableDates: [{ date: '2026-12-20', availableCount: 1 }],
         }}
       />,
     );
 
     expect(screen.getByText('Dr. Rohan Cardio')).toBeInTheDocument();
     expect(screen.getByText('DM Cardiology')).toBeInTheDocument();
-    expect(screen.getByText('2 slots')).toBeInTheDocument();
-    expect(await screen.findByText(/10:00 am/i)).toBeInTheDocument();
+    expect(screen.getByText('Available')).toBeInTheDocument();
+    expect(await screen.findByText('Morning Session')).toBeInTheDocument();
+    expect(screen.getAllByText(/10:00 am – 12:00 pm/i).length).toBeGreaterThanOrEqual(1);
   });
 });

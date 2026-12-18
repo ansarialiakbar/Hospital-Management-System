@@ -1,4 +1,5 @@
 import type {
+  AvailableRescheduleSession,
   AvailableRescheduleSlot,
   PaginatedResponse,
   PatientAppointmentItem,
@@ -40,6 +41,11 @@ export const patientService = {
   getRescheduleSlots(appointmentId: string) {
     return apiFetch<AvailableRescheduleSlot[]>(
       `/patients/me/appointments/${appointmentId}/reschedule-slots`,
+    );
+  },
+  getRescheduleSessions(appointmentId: string) {
+    return apiFetch<AvailableRescheduleSession[]>(
+      `/patients/me/appointments/${appointmentId}/reschedule-sessions`,
     );
   },
   cancelAppointment(appointmentId: string, input: PatientCancelAppointmentInput) {

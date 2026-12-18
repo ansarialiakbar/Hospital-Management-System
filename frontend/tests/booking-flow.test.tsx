@@ -11,7 +11,7 @@ const {
   toastSuccessMock,
   toastErrorMock,
   toastInfoMock,
-  listPublicDoctorSlotsMock,
+  listPublicDoctorSessionsMock,
   reserveBookingMock,
   getBookingDetailMock,
   releaseBookingMock,
@@ -25,7 +25,7 @@ const {
   toastSuccessMock: vi.fn(),
   toastErrorMock: vi.fn(),
   toastInfoMock: vi.fn(),
-  listPublicDoctorSlotsMock: vi.fn(),
+  listPublicDoctorSessionsMock: vi.fn(),
   reserveBookingMock: vi.fn(),
   getBookingDetailMock: vi.fn(),
   releaseBookingMock: vi.fn(),
@@ -65,7 +65,7 @@ vi.mock('@/components/ToastProvider', () => ({
 
 vi.mock('@/services/doctor.service', () => ({
   doctorService: {
-    listPublicDoctorSlots: listPublicDoctorSlotsMock,
+    listPublicDoctorSessions: listPublicDoctorSessionsMock,
   },
 }));
 
@@ -183,32 +183,35 @@ function makeBookingDetail(overrides?: Partial<BookingDetailResponse>): BookingD
 describe('Appointment Booking & Razorpay Payment Flow UI', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    listPublicDoctorSlotsMock.mockResolvedValue([
+    listPublicDoctorSessionsMock.mockResolvedValue([
       {
-        id: '22222222-2222-4222-8222-222222222222',
-        slotDate: '2026-12-20',
-        startTimeUtc: '2026-12-20T04:30:00.000Z',
-        endTimeUtc: '2026-12-20T04:50:00.000Z',
+        availabilityId: '22222222-2222-4222-8222-222222222222',
+        date: '2026-12-20',
+        scheduleType: 'WEEKLY_RECURRING',
+        startTime: '09:00',
+        endTime: '11:00',
+        startTimeUtc: '2026-12-20T03:30:00.000Z',
+        endTimeUtc: '2026-12-20T05:30:00.000Z',
+        label: 'Morning Session',
       },
     ]);
   });
 
-  it('prompts unauthenticated visitors to sign in with next return URL when reserving a slot', async () => {
+  it('prompts unauthenticated visitors to sign in with next return URL when booking a session', async () => {
     useAuthMock.mockReturnValue({ session: null, isLoading: false });
 
     render(<PublicDoctorProfileClient slug="dr-rohan-cardio" initialDoctor={sampleDoctor} />);
 
-    const slotBtn = await screen.findByRole('button', { name: /10:00 am/i });
-    fireEvent.click(slotBtn);
+    expect(await screen.findByText('Morning Session')).toBeInTheDocument();
 
-    const actionBtn = screen.getByRole('button', { name: /Sign in to Reserve Slot/i });
+    const actionBtn = screen.getByRole('button', { name: /Sign in to Book & Get Token/i });
     fireEvent.click(actionBtn);
 
     expect(pushMock).toHaveBeenCalledWith('/login?next=%2Fdoctors%2Fdr-rohan-cardio');
     expect(reserveBookingMock).not.toHaveBeenCalled();
   });
 
-  it('reserves selected slot with optional service and reason and navigates to booking review', async () => {
+  it('books selected clinic session with optional service and reason and navigates to booking review', async () => {
     useAuthMock.mockReturnValue({
       session: { user: { id: 'u1', role: 'PATIENT', email: 'pat@hms.test', fullName: 'Patient' } },
       isLoading: false,
@@ -221,8 +224,7 @@ describe('Appointment Booking & Razorpay Payment Flow UI', () => {
 
     render(<PublicDoctorProfileClient slug="dr-rohan-cardio" initialDoctor={sampleDoctor} />);
 
-    const slotBtn = await screen.findByRole('button', { name: /10:00 am/i });
-    fireEvent.click(slotBtn);
+    expect(await screen.findByText('Morning Session')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/Consultation Service/i), {
       target: { value: '11111111-1111-4111-8111-111111111111' },
@@ -231,11 +233,13 @@ describe('Appointment Booking & Razorpay Payment Flow UI', () => {
       target: { value: 'Annual checkup' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Review & Reserve Slot/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Review & Get Token/i }));
 
     await waitFor(() => {
       expect(reserveBookingMock).toHaveBeenCalledWith({
-        slotId: '22222222-2222-4222-8222-222222222222',
+        doctorId: 'doc-1',
+        availabilityId: '22222222-2222-4222-8222-222222222222',
+        appointmentDate: '2026-12-20',
         serviceId: '11111111-1111-4111-8111-111111111111',
         reasonForVisit: 'Annual checkup',
       });

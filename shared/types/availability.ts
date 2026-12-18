@@ -36,6 +36,17 @@ export interface PublicAvailableSlot {
   endTimeUtc: string;
 }
 
+export interface PublicDoctorSession {
+  availabilityId: string;
+  date: string;
+  scheduleType: AvailabilityType;
+  startTime: string;
+  endTime: string;
+  startTimeUtc: string;
+  endTimeUtc: string;
+  label: string;
+}
+
 export interface DoctorCalendarDaySummary {
   date: string;
   availableCount: number;

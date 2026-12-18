@@ -8,6 +8,7 @@ import type {
   GenerateSlotsInput,
   GenerateSlotsResult,
   PublicAvailableSlot,
+  PublicDoctorSession,
   ScheduleMutationWarning,
   UpdateAvailabilityRuleInput,
   UpdateSlotStatusInput,
@@ -73,6 +74,76 @@ function ruleAppliesToDate(rule: AvailabilityRecord, dateStr: string, dayOfWeek:
     return true;
   }
   return normalizeDateStr(rule.specific_date) === dateStr;
+}
+
+function getSessionLabel(scheduleType: AvailabilityRecord['schedule_type'], startTime: string): string {
+  if (scheduleType === 'EXTRA_HOURS') {
+    return 'Extra Hours Session';
+  }
+  const hour = Number(startTime.slice(0, 2));
+  if (hour < 12) return 'Morning Session';
+  if (hour < 17) return 'Afternoon Session';
+  return 'Evening Session';
+}
+
+export function buildSessionsForDateFromRules(
+  rules: AvailabilityRecord[],
+  timezone: string,
+  dateStr: string,
+  now: Date = new Date(),
+): PublicDoctorSession[] {
+  const tz = timezone || 'Asia/Kolkata';
+  const localToday = getLocalDateString(now, tz);
+  if (dateStr < localToday) {
+    return [];
+  }
+
+  const dow = getDayOfWeekFromDateString(dateStr);
+  const blocked = rules.some(
+    (r) =>
+      r.is_active &&
+      (r.schedule_type === 'BLOCKED_DATE' || r.schedule_type === 'HOLIDAY') &&
+      ruleAppliesToDate(r, dateStr, dow),
+  );
+  if (blocked) {
+    return [];
+  }
+
+  const sessions: PublicDoctorSession[] = [];
+  for (const rule of rules) {
+    if (rule.schedule_type !== 'WEEKLY_RECURRING' && rule.schedule_type !== 'EXTRA_HOURS') {
+      continue;
+    }
+    if (!ruleAppliesToDate(rule, dateStr, dow)) {
+      continue;
+    }
+    if (!rule.start_time || !rule.end_time) {
+      continue;
+    }
+
+    const startTime = rule.start_time.slice(0, 5);
+    const endTime = rule.end_time.slice(0, 5);
+    const startUtc = localWallClockToUtc(dateStr, startTime, tz);
+    const endUtc = localWallClockToUtc(dateStr, endTime, tz);
+
+    if (endUtc <= now) {
+      continue;
+    }
+
+    sessions.push({
+      availabilityId: rule.id,
+      date: dateStr,
+      scheduleType: rule.schedule_type,
+      startTime,
+      endTime,
+      startTimeUtc: startUtc.toISOString(),
+      endTimeUtc: endUtc.toISOString(),
+      label: getSessionLabel(rule.schedule_type, startTime),
+    });
+  }
+
+  sessions.sort((a, b) => a.startTimeUtc.localeCompare(b.startTimeUtc));
+  return sessions;
 }
 
 export class AvailabilityService {
@@ -797,6 +868,34 @@ export class AvailabilityService {
     }
 
     return availabilityRepository.listPublicAvailableSlots(doctor.id, date);
+  }
+
+  async listPublicSessionsForDoctor(
+    idOrSlug: string,
+    date: string,
+  ): Promise<PublicDoctorSession[]> {
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        idOrSlug,
+      );
+
+    const doctor = await db('doctors as d')
+      .join('users as u', 'd.user_id', 'u.id')
+      .where(isUuid ? { 'd.id': idOrSlug } : { 'd.slug': idOrSlug })
+      .andWhere({ 'd.approval_status': 'APPROVED', 'u.is_active': true })
+      .select<DoctorRecord>('d.*')
+      .first();
+
+    if (!doctor) {
+      throw new NotFoundError('Doctor profile not found');
+    }
+
+    if (!doctor.is_accepting_bookings) {
+      return [];
+    }
+
+    const rules = await availabilityRepository.listByDoctor(doctor.id);
+    return buildSessionsForDateFromRules(rules, doctor.timezone, date);
   }
 }
 

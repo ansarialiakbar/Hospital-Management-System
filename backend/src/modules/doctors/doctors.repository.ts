@@ -25,6 +25,9 @@ import type {
 } from '@hms/shared';
 import { db } from '../../config/db';
 import { BadRequestError, ConflictError, NotFoundError } from '../../utils/errors';
+import { addDaysToDateString, getLocalDateString } from '../../utils/timezone';
+import { availabilityRepository } from '../availability/availability.repository';
+import { buildSessionsForDateFromRules } from '../availability/availability.service';
 
 export interface DoctorRecord {
   id: string;
@@ -643,10 +646,24 @@ export class DoctorsRepository {
     doctorId: string,
     isAcceptingBookings: boolean,
     daysAhead = 30,
+    timezone = 'Asia/Kolkata',
   ): Promise<AvailableDateSummary[]> {
     if (!isAcceptingBookings) return [];
 
-    const rows = await db('appointment_slots as sl')
+    const now = new Date();
+    const todayStr = getLocalDateString(now, timezone);
+    const rules = await availabilityRepository.listByDoctor(doctorId);
+
+    const dateSessionCountMap = new Map<string, number>();
+    for (let offset = 0; offset <= daysAhead; offset++) {
+      const candidateDate = addDaysToDateString(todayStr, offset);
+      const sessions = buildSessionsForDateFromRules(rules, timezone, candidateDate, now);
+      if (sessions.length > 0) {
+        dateSessionCountMap.set(candidateDate, sessions.length);
+      }
+    }
+
+    const slotRows = await db('appointment_slots as sl')
       .where('sl.doctor_id', doctorId)
       .andWhere('sl.status', 'AVAILABLE')
       .andWhere('sl.start_time_utc', '>', db.fn.now())
@@ -666,13 +683,19 @@ export class DoctorsRepository {
       )
       .orderBy('sl.slot_date', 'asc');
 
-    return rows.map((r) => ({
-      date:
+    for (const r of slotRows) {
+      const d =
         r.slot_date instanceof Date
           ? r.slot_date.toISOString().slice(0, 10)
-          : String(r.slot_date).slice(0, 10),
-      availableCount: Number(r.available_count),
-    }));
+          : String(r.slot_date).slice(0, 10);
+      if (!dateSessionCountMap.has(d)) {
+        dateSessionCountMap.set(d, Number(r.available_count));
+      }
+    }
+
+    return Array.from(dateSessionCountMap.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, availableCount]) => ({ date, availableCount }));
   }
 
   async listPublicDoctors(
@@ -915,7 +938,12 @@ export class DoctorsRepository {
       this.listQualifications(doctor.id),
       this.listSpecializations(doctor.id),
       this.listServices(doctor.id, true),
-      this.getAvailableDatesForDoctor(doctor.id, doctor.is_accepting_bookings, 30),
+      this.getAvailableDatesForDoctor(
+        doctor.id,
+        doctor.is_accepting_bookings,
+        30,
+        doctor.timezone || 'Asia/Kolkata',
+      ),
       doctor.is_accepting_bookings
         ? db('appointment_slots as sl')
             .where('sl.doctor_id', doctor.id)

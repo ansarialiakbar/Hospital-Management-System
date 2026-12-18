@@ -56,6 +56,19 @@ describe('Booking Reference & Validation', () => {
       expect(valid.data.reasonForVisit).toBeNull();
     }
 
+    const validSession = reserveBookingSchema.safeParse({
+      doctorId: '550e8400-e29b-41d4-a716-446655440001',
+      availabilityId: '550e8400-e29b-41d4-a716-446655440002',
+      appointmentDate: '2026-12-20',
+      reasonForVisit: 'Fever',
+    });
+    expect(validSession.success).toBe(true);
+
+    const missingTarget = reserveBookingSchema.safeParse({
+      reasonForVisit: 'Missing slot and session',
+    });
+    expect(missingTarget.success).toBe(false);
+
     const invalidSlot = reserveBookingSchema.safeParse({
       slotId: 'not-a-uuid',
     });

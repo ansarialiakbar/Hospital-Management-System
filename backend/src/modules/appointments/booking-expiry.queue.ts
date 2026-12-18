@@ -33,14 +33,19 @@ export async function dispatchBookingExpiryJob(
 ): Promise<void> {
   try {
     const queue = getBookingExpiryQueue();
-    await queue.add(
-      'expire-reservation',
-      { appointmentId },
-      {
-        jobId: `expire-${appointmentId}`,
-        delay: Math.max(0, delayMs),
-      },
-    );
+    await Promise.race([
+      queue.add(
+        'expire-reservation',
+        { appointmentId },
+        {
+          jobId: `expire-${appointmentId}`,
+          delay: Math.max(0, delayMs),
+        },
+      ),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('BullMQ dispatch timed out')), 1500),
+      ),
+    ]);
   } catch (err) {
     logger.warn(
       { err, appointmentId },

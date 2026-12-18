@@ -277,7 +277,10 @@ export function PatientBookingReviewClient({ appointmentId }: { appointmentId: s
           <div className="flex items-start gap-3">
             <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
             <div>
-              <p className="text-sm font-semibold">Appointment Confirmed &amp; Paid</p>
+              <p className="text-sm font-semibold">
+                Appointment Confirmed &amp; Paid
+                {booking.queueNumber !== null ? ` · Token #${booking.queueNumber}` : ''}
+              </p>
               <p className="text-xs text-emerald-800">
                 Your payment has been verified on the server for booking {booking.bookingReference}.
               </p>
@@ -285,8 +288,14 @@ export function PatientBookingReviewClient({ appointmentId }: { appointmentId: s
           </div>
           <div className="flex flex-wrap gap-2">
             <Link
-              href="/patient/appointments"
+              href={`/patient/queue?appointmentId=${booking.id}`}
               className="rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
+            >
+              Live Queue Tracker
+            </Link>
+            <Link
+              href="/patient/appointments"
+              className="rounded-lg border border-emerald-300 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100/60"
             >
               View Appointments
             </Link>
@@ -305,10 +314,10 @@ export function PatientBookingReviewClient({ appointmentId }: { appointmentId: s
           <div className="flex items-start gap-3">
             <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
             <div>
-              <p className="text-sm font-semibold">Temporary Slot Reservation Active</p>
+              <p className="text-sm font-semibold">Booking Hold Active — Complete Payment for Token</p>
               <p className="text-xs text-amber-800">
-                Your slot is temporarily held while you review and proceed to payment. Expired holds
-                are automatically released.
+                Complete your payment before the timer expires to receive your sequential clinic
+                token number.
               </p>
             </div>
           </div>
@@ -397,7 +406,7 @@ export function PatientBookingReviewClient({ appointmentId }: { appointmentId: s
                 <Calendar className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
                 <div>
                   <div className="text-xs font-medium text-slate-500">
-                    Appointment Date &amp; Time
+                    Clinic Date &amp; Session
                   </div>
                   <div className="text-sm font-semibold text-slate-900">
                     {formatAppointmentDate(booking.scheduledStartUtc, booking.doctor.timezone)}

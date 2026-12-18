@@ -35,14 +35,19 @@ export async function dispatchPaymentReconciliationJob(
 ): Promise<void> {
   try {
     const queue = getPaymentReconciliationQueue();
-    await queue.add(
-      'reconcile-payment',
-      { appointmentId, paymentId },
-      {
-        jobId: `reconcile-${paymentId}`,
-        delay: Math.max(0, delayMs),
-      },
-    );
+    await Promise.race([
+      queue.add(
+        'reconcile-payment',
+        { appointmentId, paymentId },
+        {
+          jobId: `reconcile-${paymentId}`,
+          delay: Math.max(0, delayMs),
+        },
+      ),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('BullMQ dispatch timed out')), 1500),
+      ),
+    ]);
   } catch (err) {
     logger.warn(
       { err, appointmentId, paymentId },

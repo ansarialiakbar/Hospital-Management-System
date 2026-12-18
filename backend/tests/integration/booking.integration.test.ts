@@ -231,5 +231,75 @@ describe('Appointment Booking Engine Integration (PostgreSQL)', () => {
 
     const protectedRowAfter = await db('appointments').where({ id: protectedApptId }).first();
     expect(protectedRowAfter.status).toBe('PENDING_PAYMENT');
+
+    // 6. Session + Token booking: multiple patients simultaneously book the same session window without running out of tokens
+    const sessionDate = addDaysToDateString(new Date().toISOString().slice(0, 10), 11);
+    const sessionDow = getDayOfWeekFromDateString(sessionDate);
+    const sessionRuleRes = await doctorAgent.post('/api/v1/availability').send({
+      scheduleType: 'WEEKLY_RECURRING',
+      dayOfWeek: sessionDow,
+      startTime: '09:00',
+      endTime: '11:00',
+      slotDurationMins: 60,
+    });
+    expect(sessionRuleRes.status).toBe(201);
+    const sessionAvailabilityId = sessionRuleRes.body.data.rule.id as string;
+
+    const sessionsListRes = await request(app).get(
+      `/api/v1/doctors/${doctorSlug}/sessions?date=${sessionDate}`,
+    );
+    expect(sessionsListRes.status).toBe(200);
+    expect(sessionsListRes.body.data).toHaveLength(1);
+    expect(sessionsListRes.body.data[0].label).toBe('Morning Session');
+
+    // Concurrent session reservations for 3 patients -> all 3 succeed with unique token slot allocations
+    const [sesRes1, sesRes2, sesRes3] = await Promise.all([
+      patient1Agent.post('/api/v1/appointments/reserve').send({
+        doctorId,
+        availabilityId: sessionAvailabilityId,
+        appointmentDate: sessionDate,
+        reasonForVisit: 'Token 1',
+      }),
+      patient2Agent.post('/api/v1/appointments/reserve').send({
+        doctorId,
+        availabilityId: sessionAvailabilityId,
+        appointmentDate: sessionDate,
+        reasonForVisit: 'Token 2',
+      }),
+      patient1Agent.post('/api/v1/appointments/reserve').send({
+        doctorId,
+        availabilityId: sessionAvailabilityId,
+        appointmentDate: sessionDate,
+        reasonForVisit: 'Token 3 (auto-allocated beyond initial 2 slots)',
+      }),
+    ]);
+
+    expect(sesRes1.status).toBe(201);
+    expect(sesRes2.status).toBe(201);
+    expect(sesRes3.status).toBe(201);
+    expect(
+      new Set([sesRes1.body.data.id, sesRes2.body.data.id, sesRes3.body.data.id]).size,
+    ).toBe(3);
+
+    // Reschedule sesRes1 to an EXTRA_HOURS evening session on another day
+    const rescheduleDate = addDaysToDateString(new Date().toISOString().slice(0, 10), 12);
+    const eveningRuleRes = await doctorAgent.post('/api/v1/availability').send({
+      scheduleType: 'EXTRA_HOURS',
+      specificDate: rescheduleDate,
+      startTime: '17:00',
+      endTime: '19:00',
+    });
+    expect(eveningRuleRes.status).toBe(201);
+    const eveningAvailabilityId = eveningRuleRes.body.data.rule.id as string;
+
+    const rescheduleRes = await patient1Agent
+      .post(`/api/v1/patients/me/appointments/${sesRes1.body.data.id}/reschedule`)
+      .send({
+        newAvailabilityId: eveningAvailabilityId,
+        newDate: rescheduleDate,
+        reason: 'Prefer evening session',
+      });
+    expect(rescheduleRes.status).toBe(200);
+    expect(rescheduleRes.body.data.appointmentDate).toBe(rescheduleDate);
   });
 });

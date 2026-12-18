@@ -56,6 +56,27 @@ export class PublicDoctorsController {
     const slots = await availabilityService.listPublicSlotsForDoctor(idOrSlug, parsed.data.date);
     sendSuccess(res, slots);
   }
+
+  async listAvailableSessions(req: Request, res: Response): Promise<void> {
+    const idOrSlug = String(req.params.idOrSlug ?? '').trim();
+    if (!idOrSlug) {
+      throw new BadRequestError('Doctor identifier is required', 'INVALID_DOCTOR_ID');
+    }
+    const parsed = doctorSlotsDateQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      throw new BadRequestError(
+        'Date query parameter (YYYY-MM-DD) is required',
+        'VALIDATION_ERROR',
+        parsed.error.flatten().fieldErrors,
+      );
+    }
+
+    const sessions = await availabilityService.listPublicSessionsForDoctor(
+      idOrSlug,
+      parsed.data.date,
+    );
+    sendSuccess(res, sessions);
+  }
 }
 
 export const publicDoctorsController = new PublicDoctorsController();

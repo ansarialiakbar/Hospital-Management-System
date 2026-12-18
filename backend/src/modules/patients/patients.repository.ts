@@ -1,6 +1,7 @@
 import type { Knex } from 'knex';
 import type {
   AppointmentStatus,
+  AvailableRescheduleSession,
   AvailableRescheduleSlot,
   PaginatedResponse,
   PatientAppointmentItem,
@@ -13,6 +14,9 @@ import type {
 } from '@hms/shared';
 import { db } from '../../config/db';
 import { ConflictError, NotFoundError } from '../../utils/errors';
+import { addDaysToDateString, getLocalDateString } from '../../utils/timezone';
+import { availabilityRepository } from '../availability/availability.repository';
+import { buildSessionsForDateFromRules } from '../availability/availability.service';
 import { notificationsRepository } from '../notifications/notifications.repository';
 
 export interface PatientRecord {
@@ -361,6 +365,34 @@ export class PatientsRepository {
       startTimeUtc: new Date(row.start_time_utc as Date).toISOString(),
       endTimeUtc: new Date(row.end_time_utc as Date).toISOString(),
     }));
+  }
+
+  async listAvailableSessionsForDoctor(
+    doctorId: string,
+    timezone = 'Asia/Kolkata',
+    daysAhead = 30,
+  ): Promise<AvailableRescheduleSession[]> {
+    const now = new Date();
+    const todayStr = getLocalDateString(now, timezone);
+    const rules = await availabilityRepository.listByDoctor(doctorId);
+
+    const sessions: AvailableRescheduleSession[] = [];
+    for (let offset = 0; offset <= daysAhead; offset++) {
+      const candidateDate = addDaysToDateString(todayStr, offset);
+      const daySessions = buildSessionsForDateFromRules(rules, timezone, candidateDate, now);
+      for (const s of daySessions) {
+        sessions.push({
+          availabilityId: s.availabilityId,
+          date: s.date,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          startTimeUtc: s.startTimeUtc,
+          endTimeUtc: s.endTimeUtc,
+          label: s.label,
+        });
+      }
+    }
+    return sessions;
   }
 
   async listPayments(

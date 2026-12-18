@@ -12,6 +12,7 @@ import { BadRequestError, ConflictError, NotFoundError } from '../../utils/error
 import { patientsRepository } from '../patients/patients.repository';
 import { appointmentsRepository } from './appointments.repository';
 import { dispatchBookingExpiryJob } from './booking-expiry.queue';
+import { allocateSessionSlotInTrx } from './session-allocator';
 
 interface LockedSlotRow {
   id: string;
@@ -101,68 +102,92 @@ export class AppointmentsService {
     const patient = await this.requirePatient(userId);
 
     const createdResult = await db.transaction(async (trx) => {
-      // 1. Lock the target slot row FOR UPDATE to serialize concurrent booking requests
-      const slot = await trx<LockedSlotRow>('appointment_slots')
-        .where({ id: input.slotId })
-        .forUpdate()
-        .first();
+      let slot: LockedSlotRow;
+      let doctor: DoctorBookingCheckRow;
+      let scheduledStartUtc: Date;
+      let scheduledEndUtc: Date;
 
-      if (!slot) {
-        throw new NotFoundError('Appointment slot not found');
-      }
+      if (input.availabilityId && input.doctorId && input.appointmentDate) {
+        const allocated = await allocateSessionSlotInTrx(trx, {
+          doctorId: input.doctorId,
+          availabilityId: input.availabilityId,
+          appointmentDate: input.appointmentDate,
+        });
+        slot = allocated.slot;
+        doctor = allocated.doctor;
+        scheduledStartUtc = allocated.sessionStartUtc;
+        scheduledEndUtc = allocated.sessionEndUtc;
+      } else {
+        if (!input.slotId) {
+          throw new BadRequestError('Please select a clinic session or slot', 'INVALID_BOOKING_TARGET');
+        }
+        // Lock the target slot row FOR UPDATE to serialize concurrent slot booking requests
+        const foundSlot = await trx<LockedSlotRow>('appointment_slots')
+          .where({ id: input.slotId })
+          .forUpdate()
+          .first();
 
-      // 2. Verify doctor is approved, active, and accepting bookings
-      const doctor = await trx('doctors as d')
-        .join('users as u', 'd.user_id', 'u.id')
-        .where({ 'd.id': slot.doctor_id })
-        .select<DoctorBookingCheckRow>(
-          'd.id',
-          'd.approval_status',
-          'd.is_accepting_bookings',
-          'd.consultation_fee_paise',
-          'd.consultation_duration_mins',
-          'u.is_active as user_is_active',
-        )
-        .first();
+        if (!foundSlot) {
+          throw new NotFoundError('Appointment slot not found');
+        }
+        slot = foundSlot;
 
-      if (!doctor || doctor.approval_status !== 'APPROVED' || !doctor.user_is_active) {
-        throw new BadRequestError('Doctor is not available for booking', 'DOCTOR_UNAVAILABLE');
-      }
+        const foundDoctor = await trx('doctors as d')
+          .join('users as u', 'd.user_id', 'u.id')
+          .where({ 'd.id': slot.doctor_id })
+          .select<DoctorBookingCheckRow>(
+            'd.id',
+            'd.approval_status',
+            'd.is_accepting_bookings',
+            'd.consultation_fee_paise',
+            'd.consultation_duration_mins',
+            'u.is_active as user_is_active',
+          )
+          .first();
 
-      if (!doctor.is_accepting_bookings) {
-        throw new BadRequestError(
-          'Doctor is currently not accepting new bookings',
-          'BOOKINGS_PAUSED',
-        );
-      }
+        if (!foundDoctor || foundDoctor.approval_status !== 'APPROVED' || !foundDoctor.user_is_active) {
+          throw new BadRequestError('Doctor is not available for booking', 'DOCTOR_UNAVAILABLE');
+        }
+        doctor = foundDoctor;
 
-      // 3. Reject past slots and blocked/holiday dates
-      if (new Date(slot.start_time_utc).getTime() <= Date.now()) {
-        throw new BadRequestError('Cannot book a time slot in the past', 'PAST_SLOT');
+        if (!doctor.is_accepting_bookings) {
+          throw new BadRequestError(
+            'Doctor is currently not accepting new bookings',
+            'BOOKINGS_PAUSED',
+          );
+        }
+
+        if (new Date(slot.start_time_utc).getTime() <= Date.now()) {
+          throw new BadRequestError('Cannot book a time slot in the past', 'PAST_SLOT');
+        }
+
+        const slotDateStr = String(slot.slot_date).slice(0, 10);
+        const blockedRule = await trx('doctor_availability')
+          .where({ doctor_id: slot.doctor_id, specific_date: slotDateStr, is_active: true })
+          .whereIn('schedule_type', ['BLOCKED_DATE', 'HOLIDAY'])
+          .first();
+
+        if (blockedRule) {
+          throw new ConflictError(
+            'This date is blocked or marked as a holiday by the doctor',
+            'DATE_BLOCKED',
+          );
+        }
+
+        await this.expireSlotHoldIfStale(slot, trx);
+
+        if (slot.status !== 'AVAILABLE') {
+          throw new ConflictError(
+            'This appointment slot is no longer available. Please choose another slot.',
+            'SLOT_UNAVAILABLE',
+          );
+        }
+
+        scheduledStartUtc = slot.start_time_utc;
+        scheduledEndUtc = slot.end_time_utc;
       }
 
       const slotDateStr = String(slot.slot_date).slice(0, 10);
-      const blockedRule = await trx('doctor_availability')
-        .where({ doctor_id: slot.doctor_id, specific_date: slotDateStr, is_active: true })
-        .whereIn('schedule_type', ['BLOCKED_DATE', 'HOLIDAY'])
-        .first();
-
-      if (blockedRule) {
-        throw new ConflictError(
-          'This date is blocked or marked as a holiday by the doctor',
-          'DATE_BLOCKED',
-        );
-      }
-
-      // 4. Reclaim expired temporary hold if applicable
-      await this.expireSlotHoldIfStale(slot, trx);
-
-      if (slot.status !== 'AVAILABLE') {
-        throw new ConflictError(
-          'This appointment slot is no longer available. Please choose another slot.',
-          'SLOT_UNAVAILABLE',
-        );
-      }
 
       // 5. Server-side fee & duration resolution (never trust frontend amounts)
       let consultationFeePaise = doctor.consultation_fee_paise;
@@ -208,8 +233,8 @@ export class AppointmentsService {
             slot_id: slot.id,
             service_id: input.serviceId ?? null,
             appointment_date: slotDateStr,
-            scheduled_start_utc: slot.start_time_utc,
-            scheduled_end_utc: slot.end_time_utc,
+            scheduled_start_utc: scheduledStartUtc,
+            scheduled_end_utc: scheduledEndUtc,
             status: 'PENDING_PAYMENT',
             estimated_duration_mins: estimatedDurationMins,
             consultation_fee_paise: consultationFeePaise,

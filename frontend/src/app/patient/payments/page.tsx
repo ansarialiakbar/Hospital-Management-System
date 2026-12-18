@@ -18,7 +18,10 @@ export default function PatientPaymentsPage() {
   const [page, setPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [previewReceipt, setPreviewReceipt] = useState<PatientReceiptData | null>(null);
+  const [previewReceipt, setPreviewReceipt] = useState<{
+    paymentId: string;
+    receipt: PatientReceiptData;
+  } | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const loadPayments = useCallback(async () => {
@@ -39,19 +42,20 @@ export default function PatientPaymentsPage() {
   }, [loadPayments]);
 
   const handlePreview = async (paymentId: string) => {
+    setError(null);
     try {
       const receipt = await patientService.getReceipt(paymentId);
-      setPreviewReceipt(receipt);
+      setPreviewReceipt({ paymentId, receipt });
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Unable to load receipt');
     }
   };
 
-  const handleDownload = async (payment: PatientPaymentItem) => {
-    setDownloadingId(payment.id);
+  const handleDownload = async (paymentId: string, receiptNumber: string | null) => {
+    setDownloadingId(paymentId);
     setError(null);
     try {
-      await patientService.downloadReceiptHtml(payment.id, payment.receiptNumber);
+      await patientService.downloadReceiptHtml(paymentId, receiptNumber);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to download receipt');
     } finally {
@@ -85,9 +89,10 @@ export default function PatientPaymentsPage() {
             <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
               <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
                 <tr>
-                  <th className="px-4 py-3">Booking Ref</th>
+                  <th className="px-4 py-3">Booking &amp; Receipt</th>
                   <th className="px-4 py-3">Doctor &amp; Clinic</th>
-                  <th className="px-4 py-3">Date</th>
+                  <th className="px-4 py-3">Appointment Date</th>
+                  <th className="px-4 py-3">Payment Date</th>
                   <th className="px-4 py-3">Amount</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Receipt</th>
@@ -96,18 +101,33 @@ export default function PatientPaymentsPage() {
               <tbody className="divide-y divide-slate-200">
                 {data.items.map((payment) => {
                   const statusMeta = getPaymentStatusMeta(payment.status);
+                  const appointmentDateLabel = formatAppointmentDate(
+                    `${payment.appointmentDate}T00:00:00Z`,
+                    'UTC',
+                  );
+                  const paymentDateLabel = formatAppointmentDate(
+                    payment.capturedAt ?? payment.createdAt,
+                  );
                   return (
                     <tr key={payment.id}>
-                      <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-700">
-                        {payment.bookingReference}
+                      <td className="px-4 py-3">
+                        <div className="font-mono text-xs font-semibold text-slate-800">
+                          {payment.bookingReference}
+                        </div>
+                        {payment.receiptNumber && (
+                          <div className="mt-0.5 font-mono text-[11px] text-teal-700">
+                            {payment.receiptNumber}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-medium text-slate-900">{payment.doctorName}</div>
                         <div className="text-xs text-slate-500">{payment.clinicName}</div>
                       </td>
-                      <td className="px-4 py-3 text-slate-600">
-                        {formatAppointmentDate(payment.createdAt)}
+                      <td className="px-4 py-3 font-medium text-slate-900">
+                        {appointmentDateLabel}
                       </td>
+                      <td className="px-4 py-3 text-slate-600">{paymentDateLabel}</td>
                       <td className="px-4 py-3 font-semibold text-slate-900">
                         {formatCurrencyFromPaise(payment.amountPaise)}
                       </td>
@@ -131,7 +151,7 @@ export default function PatientPaymentsPage() {
                           <button
                             type="button"
                             disabled={downloadingId === payment.id}
-                            onClick={() => void handleDownload(payment)}
+                            onClick={() => void handleDownload(payment.id, payment.receiptNumber)}
                             className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
                           >
                             <Download className="h-3.5 w-3.5" />
@@ -179,7 +199,9 @@ export default function PatientPaymentsPage() {
               <div className="flex items-start justify-between border-b border-slate-200 pb-3">
                 <div>
                   <h2 className="text-lg font-bold text-slate-900">Payment Receipt</h2>
-                  <p className="font-mono text-xs text-slate-500">{previewReceipt.receiptNumber}</p>
+                  <p className="font-mono text-xs text-slate-500">
+                    {previewReceipt.receipt.receiptNumber}
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -190,27 +212,93 @@ export default function PatientPaymentsPage() {
                 </button>
               </div>
               <dl className="mt-4 space-y-2 text-sm">
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-4">
                   <dt className="text-slate-500">Booking Reference</dt>
-                  <dd className="font-mono font-semibold">{previewReceipt.bookingReference}</dd>
+                  <dd className="font-mono font-semibold text-slate-900">
+                    {previewReceipt.receipt.bookingReference}
+                  </dd>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-4">
+                  <dt className="text-slate-500">Appointment Date</dt>
+                  <dd className="font-medium text-slate-900">
+                    {formatAppointmentDate(
+                      `${previewReceipt.receipt.appointmentDate}T00:00:00Z`,
+                      'UTC',
+                    )}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-slate-500">Payment Date</dt>
+                  <dd className="text-slate-700">
+                    {formatAppointmentDate(
+                      previewReceipt.receipt.issuedAt,
+                      previewReceipt.receipt.timezone,
+                    )}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4">
                   <dt className="text-slate-500">Doctor</dt>
-                  <dd className="font-medium">{previewReceipt.doctorName}</dd>
+                  <dd className="text-right font-medium text-slate-900">
+                    {previewReceipt.receipt.doctorName}
+                    {previewReceipt.receipt.specialization
+                      ? ` (${previewReceipt.receipt.specialization})`
+                      : ''}
+                  </dd>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-4">
                   <dt className="text-slate-500">Clinic</dt>
-                  <dd>{previewReceipt.clinicName}</dd>
+                  <dd className="text-right text-slate-700">{previewReceipt.receipt.clinicName}</dd>
                 </div>
-                <div className="flex justify-between">
+                <div className="flex justify-between gap-4">
+                  <dt className="text-slate-500">Status</dt>
+                  <dd className="font-medium text-slate-900">
+                    {getPaymentStatusMeta(previewReceipt.receipt.paymentStatus).label}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4">
                   <dt className="text-slate-500">Order ID</dt>
-                  <dd className="font-mono text-xs">{previewReceipt.razorpayOrderId}</dd>
+                  <dd className="font-mono text-xs text-slate-700">
+                    {previewReceipt.receipt.razorpayOrderId}
+                  </dd>
                 </div>
-                <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold">
+                {previewReceipt.receipt.razorpayPaymentId && (
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-slate-500">Payment ID</dt>
+                    <dd className="font-mono text-xs text-slate-700">
+                      {previewReceipt.receipt.razorpayPaymentId}
+                    </dd>
+                  </div>
+                )}
+                <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900">
                   <dt>Amount Paid</dt>
-                  <dd>{formatCurrencyFromPaise(previewReceipt.amountPaise)}</dd>
+                  <dd>{formatCurrencyFromPaise(previewReceipt.receipt.amountPaise)}</dd>
                 </div>
               </dl>
+              <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setPreviewReceipt(null)}
+                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  disabled={downloadingId === previewReceipt.paymentId}
+                  onClick={() =>
+                    void handleDownload(
+                      previewReceipt.paymentId,
+                      previewReceipt.receipt.receiptNumber,
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  {downloadingId === previewReceipt.paymentId
+                    ? 'Downloading...'
+                    : 'Download Receipt'}
+                </button>
+              </div>
             </div>
           </div>
         )}

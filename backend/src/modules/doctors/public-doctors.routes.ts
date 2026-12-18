@@ -20,6 +20,11 @@ publicDoctorsRouter.get(
 );
 
 publicDoctorsRouter.get(
+  '/:idOrSlug/sessions',
+  asyncHandler((req, res) => publicDoctorsController.listAvailableSessions(req, res)),
+);
+
+publicDoctorsRouter.get(
   '/:idOrSlug/slots',
   asyncHandler((req, res) => publicDoctorsController.listAvailableSlots(req, res)),
 );

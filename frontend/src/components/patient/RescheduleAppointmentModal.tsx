@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import type { AvailableRescheduleSlot, PatientAppointmentItem } from '@hms/shared';
+import type { AvailableRescheduleSession, PatientAppointmentItem } from '@hms/shared';
 import { ApiClientError } from '@/lib/api-client';
 import { formatAppointmentDate, formatAppointmentTimeRange } from '@/lib/format';
 import { patientService } from '@/services/patient.service';
@@ -17,8 +17,8 @@ export function RescheduleAppointmentModal({
   onClose,
   onRescheduled,
 }: RescheduleAppointmentModalProps) {
-  const [slots, setSlots] = useState<AvailableRescheduleSlot[]>([]);
-  const [selectedSlotId, setSelectedSlotId] = useState('');
+  const [sessions, setSessions] = useState<AvailableRescheduleSession[]>([]);
+  const [selectedKey, setSelectedKey] = useState('');
   const [reason, setReason] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -26,27 +26,31 @@ export function RescheduleAppointmentModal({
 
   useEffect(() => {
     void patientService
-      .getRescheduleSlots(appointment.id)
+      .getRescheduleSessions(appointment.id)
       .then((list) => {
-        setSlots(list);
+        setSessions(list);
         if (list[0]) {
-          setSelectedSlotId(list[0].id);
+          setSelectedKey(`${list[0].availabilityId}::${list[0].date}`);
         }
       })
       .catch((err) => {
-        setError(err instanceof ApiClientError ? err.message : 'Unable to load available slots');
+        setError(
+          err instanceof ApiClientError ? err.message : 'Unable to load available sessions',
+        );
       })
       .finally(() => setIsLoading(false));
   }, [appointment.id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedSlotId) return;
+    const chosen = sessions.find((s) => `${s.availabilityId}::${s.date}` === selectedKey);
+    if (!chosen) return;
     setError(null);
     setIsSubmitting(true);
     try {
       await patientService.rescheduleAppointment(appointment.id, {
-        newSlotId: selectedSlotId,
+        newAvailabilityId: chosen.availabilityId,
+        newDate: chosen.date,
         reason: reason || undefined,
       });
       onRescheduled();
@@ -62,7 +66,8 @@ export function RescheduleAppointmentModal({
       <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
         <h2 className="text-lg font-bold text-slate-900">Reschedule Appointment</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Choose a new available slot with {appointment.doctor.fullName}.
+          Choose a new clinic date and session with {appointment.doctor.fullName}. Your updated
+          token number will be assigned automatically.
         </p>
 
         {error && (
@@ -73,47 +78,51 @@ export function RescheduleAppointmentModal({
 
         {isLoading ? (
           <div className="mt-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
-            Loading available slots...
+            Loading available clinic sessions...
           </div>
-        ) : slots.length === 0 ? (
+        ) : sessions.length === 0 ? (
           <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-            No future available slots are currently open for this doctor. Please try again later or
-            cancel this appointment.
+            No upcoming clinic sessions are currently open for this doctor. Please try again later
+            or cancel this appointment.
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-4 space-y-4">
             <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
-              {slots.map((slot) => (
-                <label
-                  key={slot.id}
-                  className={`flex cursor-pointer items-center justify-between rounded-xl border px-4 py-3 text-sm ${
-                    selectedSlotId === slot.id
-                      ? 'border-teal-600 bg-teal-50/70'
-                      : 'border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  <div>
-                    <div className="font-medium text-slate-900">
-                      {formatAppointmentDate(slot.startTimeUtc, appointment.doctor.timezone)}
+              {sessions.map((s) => {
+                const key = `${s.availabilityId}::${s.date}`;
+                return (
+                  <label
+                    key={key}
+                    className={`flex cursor-pointer items-center justify-between rounded-xl border px-4 py-3 text-sm ${
+                      selectedKey === key
+                        ? 'border-teal-600 bg-teal-50/70'
+                        : 'border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    <div>
+                      <div className="font-medium text-slate-900">
+                        {formatAppointmentDate(s.startTimeUtc, appointment.doctor.timezone)} ·{' '}
+                        {s.label}
+                      </div>
+                      <div className="text-xs text-slate-600">
+                        {formatAppointmentTimeRange(
+                          s.startTimeUtc,
+                          s.endTimeUtc,
+                          appointment.doctor.timezone,
+                        )}
+                      </div>
                     </div>
-                    <div className="text-xs text-slate-600">
-                      {formatAppointmentTimeRange(
-                        slot.startTimeUtc,
-                        slot.endTimeUtc,
-                        appointment.doctor.timezone,
-                      )}
-                    </div>
-                  </div>
-                  <input
-                    type="radio"
-                    name="newSlotId"
-                    value={slot.id}
-                    checked={selectedSlotId === slot.id}
-                    onChange={() => setSelectedSlotId(slot.id)}
-                    className="h-4 w-4 text-teal-700"
-                  />
-                </label>
-              ))}
+                    <input
+                      type="radio"
+                      name="newSessionKey"
+                      value={key}
+                      checked={selectedKey === key}
+                      onChange={() => setSelectedKey(key)}
+                      className="h-4 w-4 text-teal-700"
+                    />
+                  </label>
+                );
+              })}
             </div>
 
             <div>
@@ -137,16 +146,16 @@ export function RescheduleAppointmentModal({
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || !selectedSlotId}
+                disabled={isSubmitting || !selectedKey}
                 className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
               >
-                {isSubmitting ? 'Rescheduling...' : 'Confirm New Slot'}
+                {isSubmitting ? 'Rescheduling...' : 'Confirm New Session'}
               </button>
             </div>
           </form>
         )}
 
-        {slots.length === 0 && !isLoading && (
+        {sessions.length === 0 && !isLoading && (
           <div className="mt-4 flex justify-end">
             <button
               type="button"

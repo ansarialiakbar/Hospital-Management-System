@@ -49,6 +49,16 @@ export interface AvailableRescheduleSlot {
   endTimeUtc: string;
 }
 
+export interface AvailableRescheduleSession {
+  availabilityId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  startTimeUtc: string;
+  endTimeUtc: string;
+  label: string;
+}
+
 export interface PatientPaymentItem {
   id: string;
   appointmentId: string;

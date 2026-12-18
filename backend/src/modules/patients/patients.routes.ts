@@ -39,6 +39,11 @@ patientsRouter.get(
   asyncHandler((req, res) => patientsController.getRescheduleSlots(req, res)),
 );
 
+patientsRouter.get(
+  '/me/appointments/:appointmentId/reschedule-sessions',
+  asyncHandler((req, res) => patientsController.getRescheduleSessions(req, res)),
+);
+
 patientsRouter.post(
   '/me/appointments/:appointmentId/cancel',
   validateBody(patientCancelAppointmentSchema),

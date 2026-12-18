@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Calendar, CheckCircle2, Clock } from 'lucide-react';
-import type { PublicAvailableSlot, PublicDoctorDetail } from '@hms/shared';
+import type { PublicDoctorDetail, PublicDoctorSession } from '@hms/shared';
 import { DoctorPublicProfileView } from '@/components/doctor/DoctorPublicProfileView';
 import { useToast } from '@/components/ToastProvider';
 import { useAuth } from '@/hooks/useAuth';
@@ -38,10 +38,10 @@ export function PublicDoctorProfileClient({
     initialDoctor?.availableDates[0]?.date ?? '',
   );
   const [minDate, setMinDate] = useState('');
-  const [slots, setSlots] = useState<PublicAvailableSlot[]>([]);
-  const [isLoadingSlots, setIsLoadingSlots] = useState(false);
+  const [sessions, setSessions] = useState<PublicDoctorSession[]>([]);
+  const [isLoadingSessions, setIsLoadingSessions] = useState(false);
 
-  const [selectedSlotId, setSelectedSlotId] = useState<string | null>(null);
+  const [selectedAvailabilityId, setSelectedAvailabilityId] = useState<string | null>(null);
   const [selectedServiceId, setSelectedServiceId] = useState<string>('');
   const [reasonForVisit, setReasonForVisit] = useState('');
   const [isReserving, setIsReserving] = useState(false);
@@ -72,13 +72,18 @@ export function PublicDoctorProfileClient({
 
   useEffect(() => {
     if (!slug || !selectedDate || !doctor) return;
-    setIsLoadingSlots(true);
-    setSelectedSlotId(null);
+    setIsLoadingSessions(true);
+    setSelectedAvailabilityId(null);
     void doctorService
-      .listPublicDoctorSlots(slug, selectedDate)
-      .then(setSlots)
-      .catch(() => setSlots([]))
-      .finally(() => setIsLoadingSlots(false));
+      .listPublicDoctorSessions(slug, selectedDate)
+      .then((list) => {
+        setSessions(list);
+        if (list[0]) {
+          setSelectedAvailabilityId(list[0].availabilityId);
+        }
+      })
+      .catch(() => setSessions([]))
+      .finally(() => setIsLoadingSessions(false));
   }, [doctor, selectedDate, slug]);
 
   const activeServices = useMemo(
@@ -86,9 +91,9 @@ export function PublicDoctorProfileClient({
     [doctor],
   );
 
-  const selectedSlot = useMemo(
-    () => slots.find((s) => s.id === selectedSlotId) ?? null,
-    [slots, selectedSlotId],
+  const selectedSession = useMemo(
+    () => sessions.find((s) => s.availabilityId === selectedAvailabilityId) ?? null,
+    [sessions, selectedAvailabilityId],
   );
 
   const selectedService = useMemo(
@@ -101,8 +106,8 @@ export function PublicDoctorProfileClient({
     : 0;
 
   const handleReserveClick = async () => {
-    if (!doctor || !selectedSlot) {
-      toast.error('Select a slot', 'Please choose an available appointment time slot first.');
+    if (!doctor || !selectedSession) {
+      toast.error('Select a session', 'Please choose an available clinic session first.');
       return;
     }
 
@@ -119,27 +124,29 @@ export function PublicDoctorProfileClient({
     setIsReserving(true);
     try {
       const reservation = await bookingService.reserve({
-        slotId: selectedSlot.id,
+        doctorId: doctor.id,
+        availabilityId: selectedSession.availabilityId,
+        appointmentDate: selectedDate,
         serviceId: selectedServiceId || null,
         reasonForVisit: reasonForVisit.trim() || null,
       });
       toast.success(
-        'Slot temporarily reserved',
-        `Reference ${reservation.bookingReference} held for 10 minutes.`,
+        'Appointment booking started',
+        `Reference ${reservation.bookingReference}. Complete payment to get your token number.`,
       );
       router.push(`/patient/bookings/${reservation.id}`);
     } catch (err) {
       const message =
         err instanceof ApiClientError
           ? err.getReadableMessage()
-          : 'Unable to reserve this slot. Please try another.';
-      toast.error('Reservation failed', message);
-      setSelectedSlotId(null);
+          : 'Unable to reserve this clinic session. Please try another date.';
+      toast.error('Booking failed', message);
       try {
-        const refreshed = await doctorService.listPublicDoctorSlots(slug, selectedDate);
-        setSlots(refreshed);
+        const refreshed = await doctorService.listPublicDoctorSessions(slug, selectedDate);
+        setSessions(refreshed);
+        setSelectedAvailabilityId(refreshed[0]?.availabilityId ?? null);
       } catch {
-        setSlots([]);
+        setSessions([]);
       }
     } finally {
       setIsReserving(false);
@@ -205,11 +212,11 @@ export function PublicDoctorProfileClient({
                 <div>
                   <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
                     <Calendar className="h-5 w-5 text-teal-700" />
-                    Available Dates &amp; Appointment Slots
+                    Available Dates &amp; Clinic Sessions
                   </h2>
                   <p className="mt-0.5 text-xs text-slate-500">
-                    Times shown in clinic timezone ({doctor.timezone}). Only open future slots are
-                    displayed.
+                    Clinic hours shown in {doctor.timezone}. Select a date and session to receive
+                    your sequential token number.
                   </p>
                 </div>
                 <input
@@ -225,7 +232,7 @@ export function PublicDoctorProfileClient({
               {doctor.availableDates.length > 0 && (
                 <div className="mt-4">
                   <div className="mb-2 text-xs font-medium text-slate-600">
-                    Upcoming dates with open slots:
+                    Upcoming dates doctor is available:
                   </div>
                   <div className="flex gap-2 overflow-x-auto pb-1">
                     {doctor.availableDates.slice(0, 14).map((d) => {
@@ -244,9 +251,7 @@ export function PublicDoctorProfileClient({
                           <div className="font-semibold">
                             {formatAppointmentDate(`${d.date}T00:00:00Z`, 'UTC')}
                           </div>
-                          <div className="text-[11px] text-teal-700">
-                            {d.availableCount} slot{d.availableCount === 1 ? '' : 's'}
-                          </div>
+                          <div className="text-[11px] font-medium text-teal-700">Available</div>
                         </button>
                       );
                     })}
@@ -254,42 +259,58 @@ export function PublicDoctorProfileClient({
                 </div>
               )}
 
-              {isLoadingSlots ? (
+              {isLoadingSessions ? (
                 <div className="mt-4 h-20 animate-pulse rounded-xl bg-slate-100" />
               ) : !doctor.isAcceptingBookings ? (
                 <p className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
                   This doctor is currently not accepting new bookings.
                 </p>
-              ) : slots.length === 0 ? (
+              ) : sessions.length === 0 ? (
                 <div className="mt-4 rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600">
-                  No available slots on {selectedDate}. Select another date above.
+                  No clinic sessions scheduled on {selectedDate}. Select another date above.
                 </div>
               ) : (
                 <div className="mt-4 space-y-6">
-                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-5">
-                    {slots.map((slot) => {
-                      const isSelected = selectedSlotId === slot.id;
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {sessions.map((clinicSession) => {
+                      const isSelected = selectedAvailabilityId === clinicSession.availabilityId;
                       return (
                         <button
-                          key={slot.id}
+                          key={clinicSession.availabilityId}
                           type="button"
                           aria-pressed={isSelected}
-                          onClick={() => setSelectedSlotId(slot.id)}
-                          className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition ${
+                          onClick={() => setSelectedAvailabilityId(clinicSession.availabilityId)}
+                          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition ${
                             isSelected
                               ? 'border-teal-700 bg-teal-700 text-white shadow-sm'
                               : 'border-teal-200 bg-teal-50/60 text-teal-900 hover:border-teal-400 hover:bg-teal-100/70'
                           }`}
                         >
-                          <Clock
-                            className={`h-3.5 w-3.5 ${isSelected ? 'text-white' : 'text-teal-700'}`}
-                          />
-                          <span>
-                            {formatAppointmentTimeRange(
-                              slot.startTimeUtc,
-                              slot.endTimeUtc,
-                              doctor.timezone,
-                            )}
+                          <div>
+                            <div className="text-sm font-semibold">{clinicSession.label}</div>
+                            <div
+                              className={`mt-0.5 flex items-center gap-1.5 text-xs ${
+                                isSelected ? 'text-teal-50' : 'text-teal-800'
+                              }`}
+                            >
+                              <Clock className="h-3.5 w-3.5" />
+                              <span>
+                                {formatAppointmentTimeRange(
+                                  clinicSession.startTimeUtc,
+                                  clinicSession.endTimeUtc,
+                                  doctor.timezone,
+                                )}
+                              </span>
+                            </div>
+                          </div>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                              isSelected
+                                ? 'bg-white/20 text-white'
+                                : 'bg-white text-teal-800'
+                            }`}
+                          >
+                            Token Queue
                           </span>
                         </button>
                       );
@@ -350,29 +371,31 @@ export function PublicDoctorProfileClient({
 
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-4">
                       <div className="text-xs text-slate-700">
-                        {selectedSlot ? (
+                        {selectedSession ? (
                           <div className="flex items-center gap-1.5 font-medium text-teal-900">
                             <CheckCircle2 className="h-4 w-4 text-teal-700" />
                             <span>
-                              Selected:{' '}
-                              {formatAppointmentDate(selectedSlot.startTimeUtc, doctor.timezone)} ·{' '}
+                              {selectedSession.label}:{' '}
+                              {formatAppointmentDate(selectedSession.startTimeUtc, doctor.timezone)}{' '}
+                              ·{' '}
                               {formatAppointmentTimeRange(
-                                selectedSlot.startTimeUtc,
-                                selectedSlot.endTimeUtc,
+                                selectedSession.startTimeUtc,
+                                selectedSession.endTimeUtc,
                                 doctor.timezone,
                               )}{' '}
-                              · Estimated Fee: {formatCurrencyFromPaise(estimatedFeePaise)}
+                              · Fee: {formatCurrencyFromPaise(estimatedFeePaise)} (Token issued on
+                              confirmation)
                             </span>
                           </div>
                         ) : (
-                          <span>Select a time slot above to reserve your appointment.</span>
+                          <span>Select a clinic session above to book your token.</span>
                         )}
                       </div>
 
                       <button
                         type="button"
                         disabled={
-                          !selectedSlot ||
+                          !selectedSession ||
                           isReserving ||
                           isAuthLoading ||
                           (session !== null && session.user.role !== 'PATIENT')
@@ -381,12 +404,12 @@ export function PublicDoctorProfileClient({
                         className="rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {isReserving
-                          ? 'Reserving Slot...'
+                          ? 'Preparing Booking...'
                           : !session && !isAuthLoading
-                            ? 'Sign in to Reserve Slot'
+                            ? 'Sign in to Book & Get Token'
                             : session && session.user.role !== 'PATIENT'
                               ? 'Patient Account Required'
-                              : 'Review & Reserve Slot'}
+                              : 'Review & Get Token'}
                       </button>
                     </div>
                   </div>

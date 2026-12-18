@@ -10,10 +10,22 @@ export const patientCancelAppointmentSchema = z.object({
   reason: z.string().trim().min(3, 'Please provide a cancellation reason').max(500),
 });
 
-export const patientRescheduleAppointmentSchema = z.object({
-  newSlotId: z.string().uuid('Select a valid appointment slot'),
-  reason: z.string().trim().max(500).optional(),
-});
+const isoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
+
+export const patientRescheduleAppointmentSchema = z
+  .object({
+    newSlotId: z.string().uuid('Select a valid appointment slot').optional(),
+    newAvailabilityId: z.string().uuid('Select a valid clinic session').optional(),
+    newDate: z.string().regex(isoDateRegex, 'Date must be YYYY-MM-DD').optional(),
+    reason: z.string().trim().max(500).optional(),
+  })
+  .refine(
+    (data) => Boolean(data.newSlotId || (data.newAvailabilityId && data.newDate)),
+    {
+      message: 'Select a valid clinic session or slot to reschedule',
+      path: ['newAvailabilityId'],
+    },
+  );
 
 export const patientPaymentsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),

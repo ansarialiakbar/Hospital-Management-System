@@ -343,15 +343,19 @@ export default function PublicDoctorsDirectoryPage() {
                     </div>
 
                     <div className="mt-3">
-                      {doc.nextAvailableSlotUtc ? (
+                      {doc.isAcceptingBookings && doc.nextAvailableSlotUtc ? (
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800">
                           <Calendar className="h-3.5 w-3.5" />
-                          Next slot: {formatAppointmentDate(doc.nextAvailableSlotUtc)} (
-                          {doc.availableSlotsNext7Days} in 7d)
+                          Available from {formatAppointmentDate(doc.nextAvailableSlotUtc)}
+                        </span>
+                      ) : doc.isAcceptingBookings ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800">
+                          <Calendar className="h-3.5 w-3.5" />
+                          Open for token booking
                         </span>
                       ) : (
                         <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">
-                          No open slots currently
+                          Currently paused
                         </span>
                       )}
                     </div>

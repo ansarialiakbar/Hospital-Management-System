@@ -1,5 +1,6 @@
 import type {
   AppointmentStatus,
+  AvailableRescheduleSession,
   AvailableRescheduleSlot,
   PaginatedResponse,
   PatientAppointmentItem,
@@ -16,9 +17,11 @@ import { db } from '../../config/db';
 import { emitQueueUpdated } from '../../realtime/socket';
 import { BadRequestError, ConflictError, NotFoundError } from '../../utils/errors';
 import { evaluatePatientCancellationPolicy } from '../../utils/policy';
+import { allocateSessionSlotInTrx } from '../appointments/session-allocator';
 import { dispatchNotificationJob } from '../notifications/notifications.queue';
 import { notificationsRepository } from '../notifications/notifications.repository';
 import { notificationsService } from '../notifications/notifications.service';
+import { assignNextQueueNumberInTrx } from '../queue/queue.service';
 import { patientsRepository } from './patients.repository';
 
 interface LockedAppointmentRow {
@@ -83,6 +86,30 @@ export class PatientsService {
       );
     }
     return patientsRepository.listAvailableSlotsForDoctor(appointment.doctor.id);
+  }
+
+  async getRescheduleSessions(
+    userId: string,
+    appointmentId: string,
+  ): Promise<AvailableRescheduleSession[]> {
+    const patient = await this.requirePatientProfile(userId);
+    const appointment = await patientsRepository.findAppointmentByIdForPatient(
+      patient.id,
+      appointmentId,
+    );
+    if (!appointment) {
+      throw new NotFoundError('Appointment not found');
+    }
+    if (appointment.status !== 'CONFIRMED' && appointment.status !== 'PENDING_PAYMENT') {
+      throw new BadRequestError(
+        'Only upcoming confirmed or pending-payment appointments can be rescheduled',
+        'INVALID_APPOINTMENT_STATE',
+      );
+    }
+    return patientsRepository.listAvailableSessionsForDoctor(
+      appointment.doctor.id,
+      appointment.doctor.timezone,
+    );
   }
 
   async cancelAppointment(
@@ -244,52 +271,94 @@ export class PatientsService {
         );
       }
 
-      if (appointment.slot_id === input.newSlotId) {
-        throw new BadRequestError('Please choose a different slot to reschedule', 'SAME_SLOT');
-      }
+      let newSlotIdToUse: string;
+      let newSlotDateStr: string;
+      let scheduledStartUtc: Date;
+      let scheduledEndUtc: Date;
 
-      // Lock old and new slots in deterministic UUID order to prevent deadlocks
-      const slotIdsToLock = [appointment.slot_id, input.newSlotId].sort();
-      const lockedSlots = await trx<LockedSlotRow>('appointment_slots')
-        .whereIn('id', slotIdsToLock)
-        .orderBy('id', 'asc')
-        .forUpdate();
+      if (input.newAvailabilityId && input.newDate) {
+        const oldSlot = await trx<LockedSlotRow>('appointment_slots')
+          .where({ id: appointment.slot_id })
+          .forUpdate()
+          .first();
 
-      const oldSlot = lockedSlots.find((s) => s.id === appointment.slot_id);
-      const newSlot = lockedSlots.find((s) => s.id === input.newSlotId);
+        const allocated = await allocateSessionSlotInTrx(trx, {
+          doctorId: appointment.doctor_id,
+          availabilityId: input.newAvailabilityId,
+          appointmentDate: input.newDate,
+        });
 
-      if (!newSlot) {
-        throw new NotFoundError('Selected target slot does not exist');
-      }
-      if (newSlot.doctor_id !== appointment.doctor_id) {
-        throw new BadRequestError(
-          'Rescheduling is only allowed to slots with the same doctor',
-          'DOCTOR_MISMATCH',
-        );
-      }
-      if (newSlot.status !== 'AVAILABLE') {
-        throw new ConflictError('Selected slot is no longer available', 'SLOT_UNAVAILABLE');
-      }
-      if (new Date(newSlot.start_time_utc).getTime() <= Date.now()) {
-        throw new BadRequestError('Cannot reschedule to a past time slot', 'PAST_SLOT');
-      }
+        if (oldSlot) {
+          await trx('appointment_slots')
+            .where({ id: oldSlot.id })
+            .update({
+              status: 'AVAILABLE',
+              held_until: null,
+              held_by_patient_id: null,
+              version: trx.raw('version + 1'),
+            });
+        }
 
-      if (oldSlot) {
-        await trx('appointment_slots')
-          .where({ id: oldSlot.id })
-          .update({
-            status: 'AVAILABLE',
-            held_until: null,
-            held_by_patient_id: null,
-            version: trx.raw('version + 1'),
-          });
+        newSlotIdToUse = allocated.slot.id;
+        newSlotDateStr = input.newDate;
+        scheduledStartUtc = allocated.sessionStartUtc;
+        scheduledEndUtc = allocated.sessionEndUtc;
+      } else {
+        if (!input.newSlotId) {
+          throw new BadRequestError('Please select a new session or slot', 'INVALID_RESCHEDULE');
+        }
+        if (appointment.slot_id === input.newSlotId) {
+          throw new BadRequestError('Please choose a different slot to reschedule', 'SAME_SLOT');
+        }
+
+        // Lock old and new slots in deterministic UUID order to prevent deadlocks
+        const slotIdsToLock = [appointment.slot_id, input.newSlotId].sort();
+        const lockedSlots = await trx<LockedSlotRow>('appointment_slots')
+          .whereIn('id', slotIdsToLock)
+          .orderBy('id', 'asc')
+          .forUpdate();
+
+        const oldSlot = lockedSlots.find((s) => s.id === appointment.slot_id);
+        const newSlot = lockedSlots.find((s) => s.id === input.newSlotId);
+
+        if (!newSlot) {
+          throw new NotFoundError('Selected target slot does not exist');
+        }
+        if (newSlot.doctor_id !== appointment.doctor_id) {
+          throw new BadRequestError(
+            'Rescheduling is only allowed to slots with the same doctor',
+            'DOCTOR_MISMATCH',
+          );
+        }
+        if (newSlot.status !== 'AVAILABLE') {
+          throw new ConflictError('Selected slot is no longer available', 'SLOT_UNAVAILABLE');
+        }
+        if (new Date(newSlot.start_time_utc).getTime() <= Date.now()) {
+          throw new BadRequestError('Cannot reschedule to a past time slot', 'PAST_SLOT');
+        }
+
+        if (oldSlot) {
+          await trx('appointment_slots')
+            .where({ id: oldSlot.id })
+            .update({
+              status: 'AVAILABLE',
+              held_until: null,
+              held_by_patient_id: null,
+              version: trx.raw('version + 1'),
+            });
+        }
+
+        newSlotIdToUse = newSlot.id;
+        newSlotDateStr = String(newSlot.slot_date).slice(0, 10);
+        scheduledStartUtc = newSlot.start_time_utc;
+        scheduledEndUtc = newSlot.end_time_utc;
       }
 
       const targetSlotStatus: SlotStatus =
         appointment.status === 'CONFIRMED' ? 'BOOKED' : 'HELD';
 
       await trx('appointment_slots')
-        .where({ id: newSlot.id })
+        .where({ id: newSlotIdToUse })
         .update({
           status: targetSlotStatus,
           held_until: targetSlotStatus === 'HELD' ? trx.raw(`NOW() + INTERVAL '10 minutes'`) : null,
@@ -298,24 +367,23 @@ export class PatientsService {
         });
 
       let nextQueueNumber: number | null = appointment.queue_number;
-      const newSlotDateStr = new Date(newSlot.slot_date).toISOString().slice(0, 10);
-      const oldApptDateStr = new Date(appointment.appointment_date).toISOString().slice(0, 10);
+      const oldApptDateStr = String(appointment.appointment_date).slice(0, 10);
 
-      if (appointment.status === 'CONFIRMED' && newSlotDateStr !== oldApptDateStr) {
-        const maxQueueRow = await trx('appointments')
-          .where({ doctor_id: appointment.doctor_id, appointment_date: newSlotDateStr })
-          .max<{ max_q: number | null }>('queue_number as max_q')
-          .first();
-        nextQueueNumber = Number(maxQueueRow?.max_q ?? 0) + 1;
+      if (appointment.status === 'CONFIRMED' && (newSlotDateStr !== oldApptDateStr || nextQueueNumber === null)) {
+        nextQueueNumber = await assignNextQueueNumberInTrx(
+          trx,
+          appointment.doctor_id,
+          newSlotDateStr,
+        );
       }
 
       await trx('appointments')
         .where({ id: appointment.id })
         .update({
-          slot_id: newSlot.id,
+          slot_id: newSlotIdToUse,
           appointment_date: newSlotDateStr,
-          scheduled_start_utc: newSlot.start_time_utc,
-          scheduled_end_utc: newSlot.end_time_utc,
+          scheduled_start_utc: scheduledStartUtc,
+          scheduled_end_utc: scheduledEndUtc,
           queue_number: nextQueueNumber,
         });
 
@@ -326,11 +394,11 @@ export class PatientsService {
         changed_by: userId,
         reason: input.reason ?? 'Rescheduled by patient',
         metadata: JSON.stringify({
-          action: 'RESCHEDULED_SLOT',
+          action: 'RESCHEDULED_SESSION',
           previousSlotId: appointment.slot_id,
-          newSlotId: newSlot.id,
+          newSlotId: newSlotIdToUse,
           previousStartUtc: appointment.scheduled_start_utc,
-          newStartUtc: newSlot.start_time_utc,
+          newStartUtc: scheduledStartUtc,
         }),
       });
 
@@ -341,11 +409,11 @@ export class PatientsService {
           appointmentId: appointment.id,
           eventType: 'APPOINTMENT_RESCHEDULED',
           subject: `Appointment ${appointment.booking_reference} Rescheduled`,
-          body: `Your appointment (${appointment.booking_reference}) has been rescheduled to ${new Date(newSlot.start_time_utc).toISOString()}.`,
+          body: `Your appointment (${appointment.booking_reference}) has been rescheduled to ${new Date(scheduledStartUtc).toISOString()}.`,
           payload: {
             bookingReference: appointment.booking_reference,
-            newSlotId: newSlot.id,
-            newStartUtc: newSlot.start_time_utc,
+            newSlotId: newSlotIdToUse,
+            newStartUtc: scheduledStartUtc,
           },
         },
         trx,
@@ -353,7 +421,7 @@ export class PatientsService {
       notificationIds.push(...createdNotifs);
       return {
         previousStartUtc: new Date(appointment.scheduled_start_utc),
-        newStartUtc: new Date(newSlot.start_time_utc),
+        newStartUtc: new Date(scheduledStartUtc),
         doctorId: appointment.doctor_id,
         oldDateStr: oldApptDateStr,
         newDateStr: newSlotDateStr,
