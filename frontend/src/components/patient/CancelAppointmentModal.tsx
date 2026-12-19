@@ -1,7 +1,20 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import type { CancellationPolicyPreview, PatientAppointmentItem } from '@hms/shared';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { FormField } from '@/components/ui/form-field';
+import { Textarea } from '@/components/ui/textarea';
 import { ApiClientError } from '@/lib/api-client';
 import {
   formatAppointmentDate,
@@ -70,81 +83,75 @@ export function CancelAppointmentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-        <h2 className="text-lg font-bold text-slate-900">Cancel Appointment</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          {appointment.doctor.fullName} ·{' '}
-          {formatAppointmentDate(appointment.scheduledStartUtc, appointment.doctor.timezone)} (
-          {formatAppointmentTimeRange(
-            appointment.scheduledStartUtc,
-            appointment.scheduledEndUtc,
-            appointment.doctor.timezone,
-          )}
-          )
-        </p>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Cancel Appointment</DialogTitle>
+          <DialogDescription>
+            {appointment.doctor.fullName} ·{' '}
+            {formatAppointmentDate(appointment.scheduledStartUtc, appointment.doctor.timezone)} (
+            {formatAppointmentTimeRange(
+              appointment.scheduledStartUtc,
+              appointment.scheduledEndUtc,
+              appointment.doctor.timezone,
+            )}
+            )
+          </DialogDescription>
+        </DialogHeader>
 
-        <div className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
-          {isLoadingPreview ? (
-            <span>Calculating your refund eligibility...</span>
-          ) : preview ? (
-            <div className="space-y-1">
-              <div className="font-semibold">
-                {preview.paidAmountPaise > 0
-                  ? `Eligible Refund: ${formatCurrencyFromPaise(preview.refundAmountPaise)} (${preview.refundPercentage}%)`
-                  : 'No payment refund applies'}
+        <Alert variant="warning" className="py-3 text-xs">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertTitle className="text-xs">Cancellation &amp; Refund Policy</AlertTitle>
+          <AlertDescription className="text-xs">
+            {isLoadingPreview ? (
+              <span>Calculating your refund eligibility...</span>
+            ) : preview ? (
+              <div className="space-y-1">
+                <div className="font-semibold">
+                  {preview.paidAmountPaise > 0
+                    ? `Eligible Refund: ${formatCurrencyFromPaise(preview.refundAmountPaise)} (${preview.refundPercentage}%)`
+                    : 'No payment refund applies'}
+                </div>
+                <p>{preview.policySummary}</p>
               </div>
-              <p>{preview.policySummary}</p>
-            </div>
-          ) : (
-            <span>
-              Refund Policy: 100% refund ≥ 24 hours before visit, 50% refund between 4–24 hours,
-              and no refund within 4 hours of the appointment.
-            </span>
-          )}
-        </div>
+            ) : (
+              <span>
+                Refund Policy: 100% refund ≥ 24 hours before visit, 50% refund between 4–24 hours,
+                and no refund within 4 hours of the appointment.
+              </span>
+            )}
+          </AlertDescription>
+        </Alert>
 
         {error && (
-          <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-            {error}
-          </div>
+          <Alert variant="destructive" className="py-2.5 text-xs">
+            <AlertDescription className="text-xs">{error}</AlertDescription>
+          </Alert>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div>
-            <label htmlFor="cancel-reason" className="block text-sm font-medium text-slate-700">
-              Reason for cancellation
-            </label>
-            <textarea
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <FormField label="Reason for cancellation" htmlFor="cancel-reason" required>
+            <Textarea
               id="cancel-reason"
               rows={3}
               required
               minLength={3}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               placeholder="Schedule conflict, symptoms resolved, etc."
             />
-          </div>
+          </FormField>
 
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
               Keep Appointment
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
-            >
+            </Button>
+            <Button type="submit" variant="destructive" disabled={isSubmitting}>
               {isSubmitting ? 'Cancelling...' : 'Confirm Cancellation'}
-            </button>
-          </div>
+            </Button>
+          </DialogFooter>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

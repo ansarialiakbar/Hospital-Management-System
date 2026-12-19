@@ -2,10 +2,18 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { Bell, CheckCheck } from 'lucide-react';
 import type { NotificationItem } from '@hms/shared';
 import { PortalShell } from '@/components/PortalShell';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ApiClientError } from '@/lib/api-client';
 import { formatAppointmentDate } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { notificationService } from '@/services/notification.service';
 
 interface NotificationsInboxClientProps {
@@ -70,95 +78,98 @@ export function NotificationsInboxClient({
       title={title}
       subtitle={subtitle}
       actions={
-        <button
-          type="button"
-          onClick={() => void handleMarkAllRead()}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
-        >
-          Mark all as read
-        </button>
+        <Button type="button" variant="outline" size="sm" onClick={() => void handleMarkAllRead()}>
+          <CheckCheck className="h-4 w-4" />
+          <span>Mark all as read</span>
+        </Button>
       }
     >
-      <div className="mb-4 flex gap-2">
+      <div className="mb-4 inline-flex items-center gap-1 rounded-xl border border-border bg-muted/70 p-1">
         <button
           type="button"
           onClick={() => setUnreadOnly(false)}
-          className={`rounded-full px-4 py-1.5 text-sm font-semibold ${
-            !unreadOnly ? 'bg-teal-700 text-white' : 'border border-slate-200 bg-white text-slate-700'
-          }`}
+          className={cn(
+            'rounded-lg px-4 py-1.5 text-sm font-semibold transition',
+            !unreadOnly ? 'bg-card text-navy shadow-sm' : 'text-muted-foreground hover:text-foreground',
+          )}
         >
           All
         </button>
         <button
           type="button"
           onClick={() => setUnreadOnly(true)}
-          className={`rounded-full px-4 py-1.5 text-sm font-semibold ${
-            unreadOnly ? 'bg-teal-700 text-white' : 'border border-slate-200 bg-white text-slate-700'
-          }`}
+          className={cn(
+            'rounded-lg px-4 py-1.5 text-sm font-semibold transition',
+            unreadOnly ? 'bg-card text-navy shadow-sm' : 'text-muted-foreground hover:text-foreground',
+          )}
         >
           Unread
         </button>
       </div>
 
       {error && (
-        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
+        <Alert variant="destructive" className="mb-4">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
       {isLoading ? (
-        <div className="h-40 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-      ) : items.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-          <h2 className="text-base font-semibold text-slate-900">
-            {unreadOnly ? 'No unread notifications' : 'No notifications yet'}
-          </h2>
-          <p className="mt-1 text-sm text-slate-600">{emptySubtitle}</p>
+        <div className="space-y-3">
+          <Skeleton className="h-28 w-full rounded-xl" />
+          <Skeleton className="h-28 w-full rounded-xl" />
         </div>
+      ) : items.length === 0 ? (
+        <EmptyState
+          icon={<Bell className="h-5 w-5" />}
+          title={unreadOnly ? 'No unread notifications' : 'No notifications yet'}
+          description={emptySubtitle}
+        />
       ) : (
         <div className="space-y-3">
           {items.map((notif) => (
-            <div
+            <Card
               key={notif.id}
-              className={`flex flex-col justify-between gap-3 rounded-2xl border p-5 sm:flex-row sm:items-center ${
-                notif.readAt ? 'border-slate-200 bg-white' : 'border-teal-200 bg-teal-50/40'
-              }`}
+              className={cn(!notif.readAt && 'border-teal-200 bg-accent/30')}
             >
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-semibold text-slate-900">
-                    {notif.subject ?? notif.eventType}
-                  </h3>
-                  {!notif.readAt && (
-                    <span className="rounded-full bg-teal-700 px-2 py-0.5 text-[10px] font-semibold uppercase text-white">
-                      New
-                    </span>
-                  )}
+              <CardContent className="flex flex-col justify-between gap-3 p-5 sm:flex-row sm:items-center">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-navy">
+                      {notif.subject ?? notif.eventType}
+                    </h3>
+                    {!notif.readAt && (
+                      <Badge variant="default" className="px-2 py-0 text-[10px] uppercase">
+                        New
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="mt-1 whitespace-pre-line text-sm text-foreground">{notif.body}</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                    <span>{formatAppointmentDate(notif.createdAt)}</span>
+                    {notif.appointmentId && role === 'PATIENT' && (
+                      <Link
+                        href={`/patient/bookings/${notif.appointmentId}`}
+                        className="font-medium text-primary hover:underline"
+                      >
+                        View Booking Details
+                      </Link>
+                    )}
+                  </div>
                 </div>
-                <p className="mt-1 whitespace-pre-line text-sm text-slate-700">{notif.body}</p>
-                <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                  <span>{formatAppointmentDate(notif.createdAt)}</span>
-                  {notif.appointmentId && role === 'PATIENT' && (
-                    <Link
-                      href={`/patient/bookings/${notif.appointmentId}`}
-                      className="font-medium text-teal-700 hover:underline"
-                    >
-                      View Booking Details
-                    </Link>
-                  )}
-                </div>
-              </div>
 
-              {!notif.readAt && (
-                <button
-                  type="button"
-                  onClick={() => void handleMarkRead(notif.id)}
-                  className="shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  Mark read
-                </button>
-              )}
-            </div>
+                {!notif.readAt && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                    onClick={() => void handleMarkRead(notif.id)}
+                  >
+                    Mark read
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
           ))}
         </div>
       )}

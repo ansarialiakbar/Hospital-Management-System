@@ -1,10 +1,33 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, Eye, RefreshCw } from 'lucide-react';
+import { CreditCard, Download, Eye, RefreshCw } from 'lucide-react';
 import type { PaginatedResponse, PatientPaymentItem, PatientReceiptData } from '@hms/shared';
 import { AuthGuard } from '@/components/AuthGuard';
 import { PortalShell } from '@/components/PortalShell';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { StatusBadge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { ApiClientError } from '@/lib/api-client';
 import {
   formatAppointmentDate,
@@ -72,9 +95,7 @@ export default function PatientPaymentsPage() {
     setBanner(null);
     try {
       const res = await patientService.reconcileRefund(paymentId);
-      setBanner(
-        `Refund status refreshed: ${getPaymentStatusMeta(res.paymentStatus).label}.`,
-      );
+      setBanner(`Refund status refreshed: ${getPaymentStatusMeta(res.paymentStatus).label}.`);
       await loadPayments();
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Unable to check refund status');
@@ -90,41 +111,40 @@ export default function PatientPaymentsPage() {
         subtitle="Review appointment payments and download official receipts."
       >
         {banner && (
-          <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-            {banner}
-          </div>
+          <Alert variant="success" className="mb-4">
+            <AlertDescription>{banner}</AlertDescription>
+          </Alert>
         )}
 
         {error && (
-          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            {error}
-          </div>
+          <Alert variant="destructive" className="mb-4">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         )}
 
         {isLoading ? (
-          <div className="h-48 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+          <Skeleton className="h-52 w-full rounded-xl" />
         ) : !data || data.items.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-            <h2 className="text-base font-semibold text-slate-900">No payments recorded yet</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Your consultation payments and downloadable receipts will appear here after booking.
-            </p>
-          </div>
+          <EmptyState
+            icon={<CreditCard className="h-5 w-5" />}
+            title="No payments recorded yet"
+            description="Your consultation payments and downloadable receipts will appear here after booking."
+          />
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Booking &amp; Receipt</th>
-                  <th className="px-4 py-3">Doctor &amp; Clinic</th>
-                  <th className="px-4 py-3">Appointment Date</th>
-                  <th className="px-4 py-3">Payment Date</th>
-                  <th className="px-4 py-3">Amount</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Receipt</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
+          <Card className="overflow-hidden">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Booking &amp; Receipt</TableHead>
+                  <TableHead>Doctor &amp; Clinic</TableHead>
+                  <TableHead>Appointment Date</TableHead>
+                  <TableHead>Payment Date</TableHead>
+                  <TableHead>Amount</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Receipt</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {data.items.map((payment) => {
                   const statusMeta = getPaymentStatusMeta(payment.status);
                   const appointmentDateLabel = formatAppointmentDate(
@@ -134,255 +154,268 @@ export default function PatientPaymentsPage() {
                   const paymentDateLabel = formatAppointmentDate(
                     payment.capturedAt ?? payment.createdAt,
                   );
+                  const latestRefund = payment.refunds?.[0];
                   return (
-                    <tr key={payment.id}>
-                      <td className="px-4 py-3">
-                        <div className="font-mono text-xs font-semibold text-slate-800">
+                    <TableRow key={payment.id}>
+                      <TableCell>
+                        <div className="font-mono text-xs font-semibold text-navy">
                           {payment.bookingReference}
                         </div>
                         {payment.receiptNumber && (
-                          <div className="mt-0.5 font-mono text-[11px] text-teal-700">
+                          <div className="mt-0.5 font-mono text-[11px] text-primary">
                             {payment.receiptNumber}
                           </div>
                         )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">{payment.doctorName}</div>
-                        <div className="text-xs text-slate-500">{payment.clinicName}</div>
-                      </td>
-                      <td className="px-4 py-3 font-medium text-slate-900">
+                      </TableCell>
+                      <TableCell>
+                        <div className="font-medium text-navy">{payment.doctorName}</div>
+                        <div className="text-xs text-muted-foreground">{payment.clinicName}</div>
+                      </TableCell>
+                      <TableCell className="font-medium text-foreground">
                         {appointmentDateLabel}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">{paymentDateLabel}</td>
-                      <td className="px-4 py-3 font-semibold text-slate-900">
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">{paymentDateLabel}</TableCell>
+                      <TableCell className="font-semibold tabular-nums text-navy">
                         {formatCurrencyFromPaise(payment.amountPaise)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusMeta.badgeClass}`}
-                        >
-                          {statusMeta.label}
-                        </span>
-                        {(() => {
-                          const latestRefund = payment.refunds?.[0];
-                          if (!latestRefund) return null;
-                          return (
-                            <div className="mt-1 space-y-0.5 text-[11px] text-slate-600">
-                              <div>
-                                {getRefundStatusMeta(latestRefund.status).label} ·{' '}
-                                {formatCurrencyFromPaise(latestRefund.amountPaise)}
-                              </div>
-                              {latestRefund.razorpayRefundId && (
-                                <div className="font-mono text-[10px] text-slate-500">
-                                  {latestRefund.razorpayRefundId}
-                                </div>
-                              )}
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge meta={statusMeta} />
+                        {latestRefund && (
+                          <div className="mt-1 space-y-0.5 text-[11px] text-muted-foreground">
+                            <div>
+                              {getRefundStatusMeta(latestRefund.status).label} ·{' '}
+                              {formatCurrencyFromPaise(latestRefund.amountPaise)}
                             </div>
-                          );
-                        })()}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-2">
+                            {latestRefund.razorpayRefundId && (
+                              <div className="font-mono text-[10px]">
+                                {latestRefund.razorpayRefundId}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-2">
                           {payment.status === 'REFUND_PENDING' && (
-                            <button
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="sm"
                               disabled={syncingRefundId === payment.id}
                               onClick={() => void handleSyncRefund(payment.id)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                              className="h-7 border-amber-300 bg-amber-50 px-2.5 text-xs text-amber-900 hover:bg-amber-100"
                             >
                               <RefreshCw
                                 className={`h-3 w-3 ${syncingRefundId === payment.id ? 'animate-spin' : ''}`}
                               />
-                              Check Refund
-                            </button>
+                              <span>Check Refund</span>
+                            </Button>
                           )}
-                          <button
+                          <Button
                             type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2.5 text-xs"
                             onClick={() => void handlePreview(payment.id)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                           >
                             <Eye className="h-3.5 w-3.5" />
-                            View
-                          </button>
-                          <button
+                            <span>View</span>
+                          </Button>
+                          <Button
                             type="button"
+                            size="sm"
+                            className="h-7 px-2.5 text-xs"
                             disabled={downloadingId === payment.id}
                             onClick={() => void handleDownload(payment.id, payment.receiptNumber)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
                           >
                             <Download className="h-3.5 w-3.5" />
-                            {downloadingId === payment.id ? '...' : 'Receipt'}
-                          </button>
+                            <span>{downloadingId === payment.id ? '...' : 'Receipt'}</span>
+                          </Button>
                         </div>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
+              </TableBody>
+            </Table>
+          </Card>
         )}
 
         {data && data.pagination.totalPages > 1 && (
-          <div className="mt-4 flex items-center justify-between text-sm text-slate-600">
+          <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground">
             <span>
               Page {data.pagination.page} of {data.pagination.totalPages}
             </span>
             <div className="flex gap-2">
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 disabled={page <= 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 disabled:opacity-50"
               >
                 Previous
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 disabled={page >= data.pagination.totalPages}
                 onClick={() => setPage((p) => p + 1)}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 disabled:opacity-50"
               >
                 Next
-              </button>
+              </Button>
             </div>
           </div>
         )}
 
-        {previewReceipt && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4">
-            <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
-              <div className="flex items-start justify-between border-b border-slate-200 pb-3">
-                <div>
-                  <h2 className="text-lg font-bold text-slate-900">Payment Receipt</h2>
-                  <p className="font-mono text-xs text-slate-500">
+        <Dialog
+          open={Boolean(previewReceipt)}
+          onOpenChange={(open) => {
+            if (!open) setPreviewReceipt(null);
+          }}
+        >
+          <DialogContent className="max-w-lg">
+            {previewReceipt && (
+              <>
+                <DialogHeader>
+                  <DialogTitle>Payment Receipt</DialogTitle>
+                  <DialogDescription className="font-mono text-xs">
                     {previewReceipt.receipt.receiptNumber}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPreviewReceipt(null)}
-                  className="text-sm font-medium text-slate-500 hover:text-slate-800"
-                >
-                  Close
-                </button>
-              </div>
-              <dl className="mt-4 space-y-2 text-sm">
-                <div className="flex justify-between gap-4">
-                  <dt className="text-slate-500">Booking Reference</dt>
-                  <dd className="font-mono font-semibold text-slate-900">
-                    {previewReceipt.receipt.bookingReference}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt className="text-slate-500">Appointment Date</dt>
-                  <dd className="font-medium text-slate-900">
-                    {formatAppointmentDate(
-                      `${previewReceipt.receipt.appointmentDate}T00:00:00Z`,
-                      'UTC',
-                    )}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt className="text-slate-500">Payment Date</dt>
-                  <dd className="text-slate-700">
-                    {formatAppointmentDate(
-                      previewReceipt.receipt.issuedAt,
-                      previewReceipt.receipt.timezone,
-                    )}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt className="text-slate-500">Doctor</dt>
-                  <dd className="text-right font-medium text-slate-900">
-                    {previewReceipt.receipt.doctorName}
-                    {previewReceipt.receipt.specialization
-                      ? ` (${previewReceipt.receipt.specialization})`
-                      : ''}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt className="text-slate-500">Clinic</dt>
-                  <dd className="text-right text-slate-700">{previewReceipt.receipt.clinicName}</dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt className="text-slate-500">Status</dt>
-                  <dd className="font-medium text-slate-900">
-                    {getPaymentStatusMeta(previewReceipt.receipt.paymentStatus).label}
-                  </dd>
-                </div>
-                <div className="flex justify-between gap-4">
-                  <dt className="text-slate-500">Order ID</dt>
-                  <dd className="font-mono text-xs text-slate-700">
-                    {previewReceipt.receipt.razorpayOrderId}
-                  </dd>
-                </div>
-                {previewReceipt.receipt.razorpayPaymentId && (
+                  </DialogDescription>
+                </DialogHeader>
+
+                <Separator />
+
+                <dl className="space-y-2.5 text-sm">
                   <div className="flex justify-between gap-4">
-                    <dt className="text-slate-500">Payment ID</dt>
-                    <dd className="font-mono text-xs text-slate-700">
-                      {previewReceipt.receipt.razorpayPaymentId}
+                    <dt className="text-muted-foreground">Booking Reference</dt>
+                    <dd className="font-mono font-semibold text-navy">
+                      {previewReceipt.receipt.bookingReference}
                     </dd>
                   </div>
-                )}
-                <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold text-slate-900">
-                  <dt>Amount Paid</dt>
-                  <dd>{formatCurrencyFromPaise(previewReceipt.receipt.amountPaise)}</dd>
-                </div>
-              </dl>
-              {previewReceipt.receipt.refunds && previewReceipt.receipt.refunds.length > 0 && (
-                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
-                  <div className="font-semibold text-slate-800">Refund Breakdown</div>
-                  <ul className="mt-2 space-y-1.5">
-                    {previewReceipt.receipt.refunds.map((refund) => (
-                      <li key={refund.id} className="flex items-center justify-between gap-3">
-                        <div>
-                          <span className="font-medium text-slate-800">
-                            {getRefundStatusMeta(refund.status).label}
-                          </span>
-                          {refund.razorpayRefundId && (
-                            <span className="ml-1.5 font-mono text-[11px] text-slate-500">
-                              ({refund.razorpayRefundId})
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-muted-foreground">Appointment Date</dt>
+                    <dd className="font-medium text-foreground">
+                      {formatAppointmentDate(
+                        `${previewReceipt.receipt.appointmentDate}T00:00:00Z`,
+                        'UTC',
+                      )}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-muted-foreground">Payment Date</dt>
+                    <dd className="text-foreground">
+                      {formatAppointmentDate(
+                        previewReceipt.receipt.issuedAt,
+                        previewReceipt.receipt.timezone,
+                      )}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-muted-foreground">Doctor</dt>
+                    <dd className="text-right font-medium text-navy">
+                      {previewReceipt.receipt.doctorName}
+                      {previewReceipt.receipt.specialization
+                        ? ` (${previewReceipt.receipt.specialization})`
+                        : ''}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-muted-foreground">Clinic</dt>
+                    <dd className="text-right text-foreground">
+                      {previewReceipt.receipt.clinicName}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-muted-foreground">Status</dt>
+                    <dd>
+                      <StatusBadge
+                        meta={getPaymentStatusMeta(previewReceipt.receipt.paymentStatus)}
+                      />
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-muted-foreground">Order ID</dt>
+                    <dd className="font-mono text-xs text-foreground">
+                      {previewReceipt.receipt.razorpayOrderId}
+                    </dd>
+                  </div>
+                  {previewReceipt.receipt.razorpayPaymentId && (
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-muted-foreground">Payment ID</dt>
+                      <dd className="font-mono text-xs text-foreground">
+                        {previewReceipt.receipt.razorpayPaymentId}
+                      </dd>
+                    </div>
+                  )}
+                  <Separator />
+                  <div className="flex justify-between text-base font-bold text-navy">
+                    <dt>Amount Paid</dt>
+                    <dd className="tabular-nums">
+                      {formatCurrencyFromPaise(previewReceipt.receipt.amountPaise)}
+                    </dd>
+                  </div>
+                </dl>
+
+                {previewReceipt.receipt.refunds && previewReceipt.receipt.refunds.length > 0 && (
+                  <div className="rounded-xl border border-border bg-muted/50 p-3.5 text-xs">
+                    <div className="font-semibold text-navy">Refund Breakdown</div>
+                    <ul className="mt-2 space-y-2">
+                      {previewReceipt.receipt.refunds.map((refund) => (
+                        <li key={refund.id} className="flex items-center justify-between gap-3">
+                          <div>
+                            <span className="font-medium text-foreground">
+                              {getRefundStatusMeta(refund.status).label}
                             </span>
-                          )}
-                          <div className="text-[11px] text-slate-500">{refund.reason}</div>
-                        </div>
-                        <span className="font-semibold text-slate-900">
-                          {formatCurrencyFromPaise(refund.amountPaise)}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-              <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
-                <button
-                  type="button"
-                  onClick={() => setPreviewReceipt(null)}
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Close
-                </button>
-                <button
-                  type="button"
-                  disabled={downloadingId === previewReceipt.paymentId}
-                  onClick={() =>
-                    void handleDownload(
-                      previewReceipt.paymentId,
-                      previewReceipt.receipt.receiptNumber,
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  {downloadingId === previewReceipt.paymentId
-                    ? 'Downloading...'
-                    : 'Download Receipt'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+                            {refund.razorpayRefundId && (
+                              <span className="ml-1.5 font-mono text-[11px] text-muted-foreground">
+                                ({refund.razorpayRefundId})
+                              </span>
+                            )}
+                            <div className="text-[11px] text-muted-foreground">{refund.reason}</div>
+                          </div>
+                          <span className="font-semibold tabular-nums text-navy">
+                            {formatCurrencyFromPaise(refund.amountPaise)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <DialogFooter className="pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPreviewReceipt(null)}
+                  >
+                    Close
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={downloadingId === previewReceipt.paymentId}
+                    onClick={() =>
+                      void handleDownload(
+                        previewReceipt.paymentId,
+                        previewReceipt.receipt.receiptNumber,
+                      )
+                    }
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>
+                      {downloadingId === previewReceipt.paymentId
+                        ? 'Downloading...'
+                        : 'Download Receipt'}
+                    </span>
+                  </Button>
+                </DialogFooter>
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
       </PortalShell>
     </AuthGuard>
   );

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  Activity,
   AlertTriangle,
   ArrowLeft,
   Calendar,
@@ -18,6 +19,13 @@ import {
 } from 'lucide-react';
 import type { BookingDetailResponse } from '@hms/shared';
 import { useToast } from '@/components/ToastProvider';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { StatusBadge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ApiClientError } from '@/lib/api-client';
 import {
   formatAppointmentDate,
@@ -162,7 +170,7 @@ export function PatientBookingReviewClient({ appointmentId }: { appointmentId: s
           appointmentId: booking.id,
           bookingReference: order.bookingReference,
         },
-        theme: { color: '#0f766e' },
+        theme: { color: '#0D9488' },
         handler: async (response) => {
           setIsVerifyingPayment(true);
           try {
@@ -238,28 +246,27 @@ export function PatientBookingReviewClient({ appointmentId }: { appointmentId: s
   if (isLoading) {
     return (
       <div className="space-y-4">
-        <div className="h-24 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-        <div className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+        <Skeleton className="h-24 w-full rounded-xl" />
+        <Skeleton className="h-64 w-full rounded-xl" />
       </div>
     );
   }
 
   if (error || !booking) {
     return (
-      <div className="rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-sm">
-        <AlertTriangle className="mx-auto h-8 w-8 text-rose-600" />
-        <h2 className="mt-3 text-lg font-semibold text-slate-900">Booking Not Found</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          {error ?? 'This appointment reservation could not be found.'}
-        </p>
-        <Link
-          href="/doctors"
-          className="mt-5 inline-flex items-center gap-2 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Browse Doctors
-        </Link>
-      </div>
+      <EmptyState
+        icon={<AlertTriangle className="h-5 w-5 text-destructive" />}
+        title="Booking Not Found"
+        description={error ?? 'This appointment reservation could not be found.'}
+        action={
+          <Button asChild>
+            <Link href="/doctors">
+              <ArrowLeft className="h-4 w-4" />
+              <span>Browse Doctors</span>
+            </Link>
+          </Button>
+        }
+      />
     );
   }
 
@@ -274,420 +281,358 @@ export function PatientBookingReviewClient({ appointmentId }: { appointmentId: s
   return (
     <div className="space-y-6">
       {booking.status === 'CONFIRMED' && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-emerald-950">
-          <div className="flex items-start gap-3">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
-            <div>
-              <p className="text-sm font-semibold">
-                Appointment Confirmed &amp; Paid
-                {booking.queueNumber !== null ? ` · Token #${booking.queueNumber}` : ''}
-              </p>
-              <p className="text-xs text-emerald-800">
-                Your payment has been verified on the server for booking {booking.bookingReference}.
-              </p>
-            </div>
+        <Alert variant="success" className="flex flex-wrap items-center justify-between gap-4">
+          <CheckCircle2 className="h-5 w-5" />
+          <div className="flex-1">
+            <AlertTitle>
+              Appointment Confirmed &amp; Paid
+              {booking.queueNumber !== null ? ` · Token #${booking.queueNumber}` : ''}
+            </AlertTitle>
+            <AlertDescription className="text-xs">
+              Your payment has been verified on the server for booking {booking.bookingReference}.
+            </AlertDescription>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Link
-              href={`/patient/queue?appointmentId=${booking.id}`}
-              className="rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
-            >
-              Live Queue Tracker
-            </Link>
-            <Link
-              href="/patient/appointments"
-              className="rounded-lg border border-emerald-300 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100/60"
-            >
-              View Appointments
-            </Link>
-            <Link
-              href="/patient/payments"
-              className="rounded-lg border border-emerald-300 bg-white px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100/60"
-            >
-              Payment Receipt
-            </Link>
+          <div className="flex flex-wrap gap-2 pl-0 sm:pl-4">
+            <Button asChild size="sm" className="bg-success text-success-foreground hover:bg-success/90">
+              <Link href={`/patient/queue?appointmentId=${booking.id}`}>
+                <Activity className="h-3.5 w-3.5" />
+                <span>Live Queue Tracker</span>
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/patient/appointments">View Appointments</Link>
+            </Button>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/patient/payments">Payment Receipt</Link>
+            </Button>
           </div>
-        </div>
+        </Alert>
       )}
 
       {isHoldActive && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-amber-900">
-          <div className="flex items-start gap-3">
-            <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
-            <div>
-              <p className="text-sm font-semibold">Booking Hold Active — Complete Payment for Token</p>
-              <p className="text-xs text-amber-800">
-                Complete your payment before the timer expires to receive your sequential clinic
-                token number.
-              </p>
-            </div>
+        <Alert variant="warning" className="flex flex-wrap items-center justify-between gap-4">
+          <Clock className="h-5 w-5" />
+          <div className="flex-1">
+            <AlertTitle>Booking Hold Active — Complete Payment for Token</AlertTitle>
+            <AlertDescription className="text-xs">
+              Complete your payment before the timer expires to receive your sequential clinic
+              token number.
+            </AlertDescription>
           </div>
           {secondsLeft !== null && (
-            <div className="rounded-xl border border-amber-300 bg-white px-4 py-2 text-center">
-              <div className="text-[11px] font-medium uppercase tracking-wide text-amber-700">
+            <div className="rounded-xl border border-amber-300 bg-card px-4 py-2 text-center shadow-sm">
+              <div className="text-[11px] font-medium uppercase tracking-wide text-amber-800">
                 Hold Expires In
               </div>
               <div
                 data-testid="reservation-countdown"
-                className="font-mono text-lg font-bold text-amber-950"
+                className="font-mono text-lg font-bold tabular-nums text-navy"
               >
                 {formatCountdown(secondsLeft)}
               </div>
             </div>
           )}
-        </div>
+        </Alert>
       )}
 
       {isExpiredState && (
-        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-rose-900">
-          <div>
-            <p className="text-sm font-semibold">Reservation Hold Expired</p>
-            <p className="text-xs text-rose-800">
+        <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-4">
+          <AlertTriangle className="h-5 w-5" />
+          <div className="flex-1">
+            <AlertTitle>Reservation Hold Expired</AlertTitle>
+            <AlertDescription className="text-xs">
               This temporary slot hold is no longer active. Please select an open slot again.
-            </p>
+            </AlertDescription>
           </div>
-          <Link
-            href={`/doctors/${booking.doctor.slug}`}
-            className="rounded-lg bg-rose-700 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-800"
-          >
-            Choose Another Slot
-          </Link>
-        </div>
+          <Button asChild variant="destructive" size="sm">
+            <Link href={`/doctors/${booking.doctor.slug}`}>Choose Another Slot</Link>
+          </Button>
+        </Alert>
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
-          {booking.refunds && booking.refunds.length > 0 && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="text-base font-semibold text-slate-900">Refund Status Tracking</h2>
-              <ul className="mt-4 space-y-3">
-                {booking.refunds.map((refund) => {
-                  const refundMeta = getRefundStatusMeta(refund.status);
-                  return (
-                    <li
-                      key={refund.id}
-                      className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className={`rounded-full px-2.5 py-0.5 font-semibold ${refundMeta.badgeClass}`}>
-                          {refundMeta.label}
-                        </span>
-                        <span className="text-sm font-bold text-slate-900">
-                          {formatCurrencyFromPaise(refund.amountPaise)}
-                        </span>
-                      </div>
-                      <div className="mt-2 space-y-1 text-slate-600">
-                        <div>
-                          Refund ID:{' '}
-                          <span className="font-mono text-slate-800">
-                            {refund.razorpayRefundId ?? refund.id.slice(0, 8)}
-                          </span>
-                        </div>
-                        <div>Reason: {refund.reason}</div>
-                        <div>
-                          {refund.processedAt
-                            ? `Processed on ${new Date(refund.processedAt).toLocaleString()}`
-                            : `Initiated on ${new Date(refund.createdAt).toLocaleString()}`}
-                        </div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-              <div>
-                <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                  Booking Reference
-                </div>
-                <div className="mt-0.5 font-mono text-lg font-bold text-slate-900">
-                  {booking.bookingReference}
-                </div>
-              </div>
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-semibold ${statusMeta.badgeClass}`}
-              >
-                {statusMeta.label}
-              </span>
-            </div>
-
-            <div className="mt-5 grid gap-5 sm:grid-cols-2">
-              <div className="flex items-start gap-3">
-                <Stethoscope className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
+          <Card>
+            <CardContent className="p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <div className="text-xs font-medium text-slate-500">Doctor</div>
-                  <div className="text-sm font-semibold text-slate-900">
-                    {booking.doctor.fullName}
+                  <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Booking Reference
                   </div>
-                  {booking.doctor.primarySpecialization && (
-                    <div className="text-xs text-teal-700">
-                      {booking.doctor.primarySpecialization}
+                  <div className="mt-0.5 font-mono text-lg font-bold text-navy">
+                    {booking.bookingReference}
+                  </div>
+                </div>
+                <StatusBadge meta={statusMeta} />
+              </div>
+
+              <Separator className="my-4" />
+
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div className="flex items-start gap-3">
+                  <Stethoscope className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                  <div>
+                    <div className="text-xs font-medium text-muted-foreground">Doctor</div>
+                    <div className="text-sm font-semibold text-navy">{booking.doctor.fullName}</div>
+                    {booking.doctor.primarySpecialization && (
+                      <div className="text-xs font-medium text-primary">
+                        {booking.doctor.primarySpecialization}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                  <div>
+                    <div className="text-xs font-medium text-muted-foreground">
+                      Clinic / Hospital
                     </div>
-                  )}
+                    <div className="text-sm font-semibold text-navy">
+                      {booking.doctor.clinicName}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {booking.doctor.clinicAddress}, {booking.doctor.city}, {booking.doctor.state}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <Calendar className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                  <div>
+                    <div className="text-xs font-medium text-muted-foreground">
+                      Clinic Date &amp; Session
+                    </div>
+                    <div className="text-sm font-semibold text-navy">
+                      {formatAppointmentDate(booking.scheduledStartUtc, booking.doctor.timezone)}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {formatAppointmentTimeRange(
+                        booking.scheduledStartUtc,
+                        booking.scheduledEndUtc,
+                        booking.doctor.timezone,
+                      )}{' '}
+                      ({booking.doctor.timezone})
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-3">
+                  <FileText className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                  <div>
+                    <div className="text-xs font-medium text-muted-foreground">
+                      Consultation Type
+                    </div>
+                    <div className="text-sm font-semibold text-navy">
+                      {booking.service?.name ?? 'Standard Consultation'}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      Estimated duration: {booking.estimatedDurationMins} mins
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div className="flex items-start gap-3">
-                <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
-                <div>
-                  <div className="text-xs font-medium text-slate-500">Clinic / Hospital</div>
-                  <div className="text-sm font-semibold text-slate-900">
-                    {booking.doctor.clinicName}
-                  </div>
-                  <div className="text-xs text-slate-600">
-                    {booking.doctor.clinicAddress}, {booking.doctor.city}, {booking.doctor.state}
-                  </div>
+              {booking.reasonForVisit && (
+                <div className="mt-5 rounded-xl border border-border bg-muted/40 p-4">
+                  <div className="text-xs font-medium text-muted-foreground">Reason for Visit</div>
+                  <p className="mt-1 text-sm text-foreground">{booking.reasonForVisit}</p>
                 </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <Calendar className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
-                <div>
-                  <div className="text-xs font-medium text-slate-500">
-                    Clinic Date &amp; Session
-                  </div>
-                  <div className="text-sm font-semibold text-slate-900">
-                    {formatAppointmentDate(booking.scheduledStartUtc, booking.doctor.timezone)}
-                  </div>
-                  <div className="text-xs text-slate-700">
-                    {formatAppointmentTimeRange(
-                      booking.scheduledStartUtc,
-                      booking.scheduledEndUtc,
-                      booking.doctor.timezone,
-                    )}{' '}
-                    ({booking.doctor.timezone})
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3">
-                <FileText className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
-                <div>
-                  <div className="text-xs font-medium text-slate-500">Consultation Type</div>
-                  <div className="text-sm font-semibold text-slate-900">
-                    {booking.service?.name ?? 'Standard Consultation'}
-                  </div>
-                  <div className="text-xs text-slate-600">
-                    Estimated duration: {booking.estimatedDurationMins} mins
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {booking.reasonForVisit && (
-              <div className="mt-5 rounded-xl bg-slate-50 p-4">
-                <div className="text-xs font-medium text-slate-500">Reason for Visit</div>
-                <p className="mt-1 text-sm text-slate-800">{booking.reasonForVisit}</p>
-              </div>
-            )}
-          </section>
+              )}
+            </CardContent>
+          </Card>
 
           {booking.refunds && booking.refunds.length > 0 && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="text-base font-semibold text-slate-900">Refund Status Tracking</h2>
-              <ul className="mt-4 space-y-3">
-                {booking.refunds.map((refund) => {
-                  const refundMeta = getRefundStatusMeta(refund.status);
-                  return (
-                    <li
-                      key={refund.id}
-                      className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className={`rounded-full px-2.5 py-0.5 font-semibold ${refundMeta.badgeClass}`}>
-                          {refundMeta.label}
-                        </span>
-                        <span className="text-sm font-bold text-slate-900">
-                          {formatCurrencyFromPaise(refund.amountPaise)}
-                        </span>
-                      </div>
-                      <div className="mt-2 space-y-1 text-slate-600">
-                        <div>
-                          Refund ID:{' '}
-                          <span className="font-mono text-slate-800">
-                            {refund.razorpayRefundId ?? refund.id.slice(0, 8)}
+            <Card>
+              <CardHeader>
+                <CardTitle>Refund Status Tracking</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="space-y-3">
+                  {booking.refunds.map((refund) => {
+                    const refundMeta = getRefundStatusMeta(refund.status);
+                    return (
+                      <li
+                        key={refund.id}
+                        className="rounded-xl border border-border bg-muted/40 p-3.5 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <StatusBadge meta={refundMeta} />
+                          <span className="text-sm font-bold tabular-nums text-navy">
+                            {formatCurrencyFromPaise(refund.amountPaise)}
                           </span>
                         </div>
-                        <div>Reason: {refund.reason}</div>
-                        <div>
-                          {refund.processedAt
-                            ? `Processed on ${new Date(refund.processedAt).toLocaleString()}`
-                            : `Initiated on ${new Date(refund.createdAt).toLocaleString()}`}
+                        <div className="mt-2 space-y-1 text-muted-foreground">
+                          <div>
+                            Refund ID:{' '}
+                            <span className="font-mono text-foreground">
+                              {refund.razorpayRefundId ?? refund.id.slice(0, 8)}
+                            </span>
+                          </div>
+                          <div>Reason: {refund.reason}</div>
+                          <div>
+                            {refund.processedAt
+                              ? `Processed on ${new Date(refund.processedAt).toLocaleString()}`
+                              : `Initiated on ${new Date(refund.createdAt).toLocaleString()}`}
+                          </div>
                         </div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </CardContent>
+            </Card>
           )}
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-base font-semibold text-slate-900">Booking Activity History</h2>
-            {booking.history.length === 0 ? (
-              <p className="mt-3 text-sm text-slate-500">No status transitions recorded yet.</p>
-            ) : (
-              <ol className="mt-4 space-y-3">
-                {booking.history.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex items-start justify-between gap-4 border-l-2 border-teal-200 pl-3"
-                  >
-                    <div>
-                      <div className="text-xs font-semibold text-slate-900">
-                        {item.fromStatus ? `${item.fromStatus} -> ${item.toStatus}` : item.toStatus}
+          <Card>
+            <CardHeader>
+              <CardTitle>Booking Activity History</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {booking.history.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No status transitions recorded yet.
+                </p>
+              ) : (
+                <ol className="space-y-3">
+                  {booking.history.map((item) => (
+                    <li
+                      key={item.id}
+                      className="flex items-start justify-between gap-4 border-l-2 border-primary/40 pl-3"
+                    >
+                      <div>
+                        <div className="text-xs font-semibold text-navy">
+                          {item.fromStatus
+                            ? `${item.fromStatus} -> ${item.toStatus}`
+                            : item.toStatus}
+                        </div>
+                        {item.reason && (
+                          <div className="text-xs text-muted-foreground">{item.reason}</div>
+                        )}
                       </div>
-                      {item.reason && <div className="text-xs text-slate-600">{item.reason}</div>}
-                    </div>
-                    <time className="shrink-0 text-[11px] text-slate-500">
-                      {new Date(item.createdAt).toLocaleString()}
-                    </time>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
+                      <time className="shrink-0 text-[11px] text-muted-foreground">
+                        {new Date(item.createdAt).toLocaleString()}
+                      </time>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </CardContent>
+          </Card>
         </div>
 
         <aside className="space-y-4">
-          {booking.refunds && booking.refunds.length > 0 && (
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="text-base font-semibold text-slate-900">Refund Status Tracking</h2>
-              <ul className="mt-4 space-y-3">
-                {booking.refunds.map((refund) => {
-                  const refundMeta = getRefundStatusMeta(refund.status);
-                  return (
-                    <li
-                      key={refund.id}
-                      className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className={`rounded-full px-2.5 py-0.5 font-semibold ${refundMeta.badgeClass}`}>
-                          {refundMeta.label}
-                        </span>
-                        <span className="text-sm font-bold text-slate-900">
-                          {formatCurrencyFromPaise(refund.amountPaise)}
-                        </span>
-                      </div>
-                      <div className="mt-2 space-y-1 text-slate-600">
-                        <div>
-                          Refund ID:{' '}
-                          <span className="font-mono text-slate-800">
-                            {refund.razorpayRefundId ?? refund.id.slice(0, 8)}
-                          </span>
-                        </div>
-                        <div>Reason: {refund.reason}</div>
-                        <div>
-                          {refund.processedAt
-                            ? `Processed on ${new Date(refund.processedAt).toLocaleString()}`
-                            : `Initiated on ${new Date(refund.createdAt).toLocaleString()}`}
-                        </div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            </section>
-          )}
-
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-base font-semibold text-slate-900">Fee Summary</h2>
-            <div className="mt-4 space-y-2 border-b border-slate-100 pb-4 text-sm">
-              <div className="flex items-center justify-between text-slate-600">
-                <span>Consultation Fee</span>
-                <span className="font-medium text-slate-900">
+          <Card>
+            <CardHeader>
+              <CardTitle>Fee Summary</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2 border-b border-border pb-4 text-sm">
+                <div className="flex items-center justify-between text-muted-foreground">
+                  <span>Consultation Fee</span>
+                  <span className="font-medium tabular-nums text-foreground">
+                    {formatCurrencyFromPaise(booking.consultationFeePaise)}
+                  </span>
+                </div>
+              </div>
+              <div className="mt-4 flex items-center justify-between text-base font-bold text-navy">
+                <span>Total Payable</span>
+                <span className="tabular-nums">
                   {formatCurrencyFromPaise(booking.consultationFeePaise)}
                 </span>
               </div>
-            </div>
-            <div className="mt-4 flex items-center justify-between text-base font-bold text-slate-900">
-              <span>Total Payable</span>
-              <span>{formatCurrencyFromPaise(booking.consultationFeePaise)}</span>
-            </div>
 
-            {booking.status === 'PENDING_PAYMENT' && !isExpiredState && (
-              <div className="mt-5 space-y-3">
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-700">
-                  <div className="flex items-center gap-1.5 font-semibold text-slate-900">
-                    <CreditCard className="h-4 w-4 text-teal-700" />
-                    Secure Razorpay Standard Checkout
+              {booking.status === 'PENDING_PAYMENT' && !isExpiredState && (
+                <div className="mt-5 space-y-3">
+                  <div className="rounded-xl border border-border bg-muted/40 p-3.5 text-xs text-muted-foreground">
+                    <div className="flex items-center gap-1.5 font-semibold text-navy">
+                      <CreditCard className="h-4 w-4 text-primary" />
+                      <span>Secure Razorpay Standard Checkout</span>
+                    </div>
+                    <p className="mt-1">
+                      {booking.payment?.status === 'AUTHORIZED'
+                        ? 'Your payment is authorized and awaiting capture confirmation. Use Check Payment Status before initiating another payment.'
+                        : 'Complete payment securely via UPI, Cards, Netbanking, or Wallets. Your appointment confirms once the backend verifies the Razorpay signature and payment capture.'}
+                    </p>
                   </div>
-                  <p className="mt-1">
-                    {booking.payment?.status === 'AUTHORIZED'
-                      ? 'Your payment is authorized and awaiting capture confirmation. Use Check Payment Status before initiating another payment.'
-                      : 'Complete payment securely via UPI, Cards, Netbanking, or Wallets. Your appointment confirms once the backend verifies the Razorpay signature and payment capture.'}
-                  </p>
-                </div>
 
-                {booking.payment?.status !== 'AUTHORIZED' && (
-                  <button
+                  {booking.payment?.status !== 'AUTHORIZED' && (
+                    <Button
+                      type="button"
+                      className="w-full"
+                      size="lg"
+                      onClick={() => void handlePayWithRazorpay()}
+                      disabled={isInitiatingPayment || isVerifyingPayment || isReleasing}
+                    >
+                      {isVerifyingPayment
+                        ? 'Verifying Payment...'
+                        : isInitiatingPayment
+                          ? 'Opening Razorpay Checkout...'
+                          : `Proceed to Payment (${formatCurrencyFromPaise(booking.consultationFeePaise)})`}
+                    </Button>
+                  )}
+
+                  {booking.payment && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="w-full border border-teal-200 bg-accent text-navy hover:bg-accent/80"
+                      onClick={() => void handleReconcilePayment()}
+                      disabled={isReconciling || isVerifyingPayment}
+                    >
+                      <RefreshCw className={`h-3.5 w-3.5 ${isReconciling ? 'animate-spin' : ''}`} />
+                      <span>
+                        {isReconciling ? 'Checking Payment Status...' : 'Check Payment Status'}
+                      </span>
+                    </Button>
+                  )}
+
+                  <Button
                     type="button"
-                    onClick={() => void handlePayWithRazorpay()}
-                    disabled={isInitiatingPayment || isVerifyingPayment || isReleasing}
-                    className="w-full rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => void handleReleaseHold()}
+                    disabled={isReleasing || isPaymentProtected || isVerifyingPayment}
                   >
-                    {isVerifyingPayment
-                      ? 'Verifying Payment...'
-                      : isInitiatingPayment
-                        ? 'Opening Razorpay Checkout...'
-                        : `Proceed to Payment (${formatCurrencyFromPaise(booking.consultationFeePaise)})`}
-                  </button>
-                )}
+                    {isReleasing ? 'Releasing Hold...' : 'Cancel Hold & Change Slot'}
+                  </Button>
+                </div>
+              )}
 
-                {booking.payment && (
-                  <button
+              {isExpiredState && booking.payment && (
+                <div className="mt-5">
+                  <Button
                     type="button"
+                    variant="secondary"
+                    className="w-full border border-teal-200 bg-accent text-navy hover:bg-accent/80"
                     onClick={() => void handleReconcilePayment()}
-                    disabled={isReconciling || isVerifyingPayment}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-60"
+                    disabled={isReconciling}
                   >
                     <RefreshCw className={`h-3.5 w-3.5 ${isReconciling ? 'animate-spin' : ''}`} />
-                    {isReconciling ? 'Checking Payment Status...' : 'Check Payment Status'}
-                  </button>
-                )}
+                    <span>
+                      {isReconciling
+                        ? 'Reconciling Payment...'
+                        : 'Already Paid? Check Payment Status'}
+                    </span>
+                  </Button>
+                </div>
+              )}
 
-                <button
-                  type="button"
-                  onClick={() => void handleReleaseHold()}
-                  disabled={isReleasing || isPaymentProtected || isVerifyingPayment}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {isReleasing ? 'Releasing Hold...' : 'Cancel Hold & Change Slot'}
-                </button>
+              <div className="mt-4 flex items-start gap-2 text-xs text-muted-foreground">
+                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <span>
+                  Final fee and slot availability are strictly verified on the backend server.
+                </span>
               </div>
-            )}
-
-            {isExpiredState && booking.payment && (
-              <div className="mt-5">
-                <button
-                  type="button"
-                  onClick={() => void handleReconcilePayment()}
-                  disabled={isReconciling}
-                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-4 py-2 text-xs font-semibold text-teal-900 hover:bg-teal-100 disabled:opacity-60"
-                >
-                  <RefreshCw className={`h-3.5 w-3.5 ${isReconciling ? 'animate-spin' : ''}`} />
-                  {isReconciling ? 'Reconciling Payment...' : 'Already Paid? Check Payment Status'}
-                </button>
-              </div>
-            )}
-
-            <div className="mt-4 flex items-start gap-2 text-xs text-slate-500">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" />
-              <span>
-                Final fee and slot availability are strictly verified on the backend server.
-              </span>
-            </div>
-          </section>
+            </CardContent>
+          </Card>
 
           <Link
             href={`/doctors/${booking.doctor.slug}`}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:underline"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
           >
             <ArrowLeft className="h-4 w-4" />
-            Back to Doctor Profile
+            <span>Back to Doctor Profile</span>
           </Link>
         </aside>
       </div>

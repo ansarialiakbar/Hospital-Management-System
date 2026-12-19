@@ -167,5 +167,16 @@ describe('Patient Dashboard UI', () => {
     await waitFor(() => {
       expect(listAppointmentsMock).toHaveBeenCalledWith({ scope: 'past', page: 1, limit: 10 });
     });
+
+    // Previous tab defaults to structured Appointment History Table view and allows toggling Cards/Table
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Cards/i }));
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Table/i }));
+    expect(screen.getByRole('table')).toBeInTheDocument();
+
+    // Mobile drawer menu opens PortalShell Sheet navigation
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    expect(screen.getByRole('navigation', { name: 'Mobile navigation' })).toBeInTheDocument();
   });
 });

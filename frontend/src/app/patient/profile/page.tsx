@@ -5,9 +5,25 @@ import type { PatientProfile } from '@hms/shared';
 import { AuthGuard } from '@/components/AuthGuard';
 import { PortalShell } from '@/components/PortalShell';
 import { useToast } from '@/components/ToastProvider';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/hooks/useAuth';
 import { ApiClientError } from '@/lib/api-client';
 import { patientService } from '@/services/patient.service';
+
+const UNSET_VALUE = '__UNSET__';
 
 export default function PatientProfilePage() {
   const { session, refreshSession } = useAuth();
@@ -104,163 +120,176 @@ export default function PatientProfilePage() {
         subtitle="Manage your personal information, address, and emergency contact details."
       >
         {isLoading ? (
-          <div className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+          <Skeleton className="h-72 w-full rounded-xl" />
         ) : (
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            {profile && (
-              <p className="mb-4 text-xs text-slate-500">Patient ID: {profile.id}</p>
-            )}
+          <Card>
+            <CardHeader>
+              <CardTitle>Personal &amp; Contact Information</CardTitle>
+              <CardDescription>
+                {profile ? `Patient ID: ${profile.id}` : 'Keep your contact details current.'}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {message && (
+                <Alert variant="success" className="mb-4">
+                  <AlertDescription>{message}</AlertDescription>
+                </Alert>
+              )}
+              {error && (
+                <Alert variant="destructive" className="mb-4">
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              )}
 
-            {message && (
-              <div className="mb-4 rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800">
-                {message}
-              </div>
-            )}
-            {error && (
-              <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-                {error}
-              </div>
-            )}
+              <form onSubmit={handleSave} className="grid gap-4 sm:grid-cols-2">
+                <FormField label="Full Name" htmlFor="patient-full-name" required>
+                  <Input
+                    id="patient-full-name"
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                  />
+                </FormField>
 
-            <form onSubmit={handleSave} className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="block text-sm font-medium text-slate-700">Full Name</label>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700">Phone Number</label>
-                <input
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="+919876543210"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700">Date of Birth</label>
-                <input
-                  type="date"
-                  value={dateOfBirth}
-                  onChange={(e) => setDateOfBirth(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700">Gender</label>
-                <select
-                  value={gender}
-                  onChange={(e) => setGender(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                >
-                  <option value="">Select gender</option>
-                  <option value="MALE">Male</option>
-                  <option value="FEMALE">Female</option>
-                  <option value="OTHER">Other</option>
-                  <option value="PREFER_NOT_TO_SAY">Prefer not to say</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700">Blood Group</label>
-                <select
-                  value={bloodGroup}
-                  onChange={(e) => setBloodGroup(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                >
-                  <option value="">Select blood group</option>
-                  {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => (
-                    <option key={bg} value={bg}>
-                      {bg}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700">Preferred Language</label>
-                <input
-                  type="text"
-                  value={preferredLanguage}
-                  onChange={(e) => setPreferredLanguage(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-sm font-medium text-slate-700">Address Line</label>
-                <input
-                  type="text"
-                  value={addressLine}
-                  onChange={(e) => setAddressLine(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700">City</label>
-                <input
-                  type="text"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700">State</label>
-                <input
-                  type="text"
-                  value={stateName}
-                  onChange={(e) => setStateName(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700">Postal Code</label>
-                <input
-                  type="text"
-                  value={postalCode}
-                  onChange={(e) => setPostalCode(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div />
-              <div>
-                <label className="block text-sm font-medium text-slate-700">
-                  Emergency Contact Name
-                </label>
-                <input
-                  type="text"
-                  value={emergencyContactName}
-                  onChange={(e) => setEmergencyContactName(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700">
-                  Emergency Contact Phone
-                </label>
-                <input
-                  type="tel"
-                  value={emergencyContactPhone}
-                  onChange={(e) => setEmergencyContactPhone(e.target.value)}
-                  placeholder="+919876543210"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="sm:col-span-2 pt-2">
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-                >
-                  {isSaving ? 'Saving...' : 'Save Changes'}
-                </button>
-              </div>
-            </form>
-          </div>
+                <FormField label="Phone Number" htmlFor="patient-phone">
+                  <Input
+                    id="patient-phone"
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+919876543210"
+                  />
+                </FormField>
+
+                <FormField label="Date of Birth" htmlFor="patient-dob">
+                  <Input
+                    id="patient-dob"
+                    type="date"
+                    value={dateOfBirth}
+                    onChange={(e) => setDateOfBirth(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField label="Gender" htmlFor="patient-gender">
+                  <Select
+                    value={gender || UNSET_VALUE}
+                    onValueChange={(val) => setGender(val === UNSET_VALUE ? '' : val)}
+                  >
+                    <SelectTrigger id="patient-gender">
+                      <SelectValue placeholder="Select gender" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={UNSET_VALUE}>Select gender</SelectItem>
+                      <SelectItem value="MALE">Male</SelectItem>
+                      <SelectItem value="FEMALE">Female</SelectItem>
+                      <SelectItem value="OTHER">Other</SelectItem>
+                      <SelectItem value="PREFER_NOT_TO_SAY">Prefer not to say</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </FormField>
+
+                <FormField label="Blood Group" htmlFor="patient-blood-group">
+                  <Select
+                    value={bloodGroup || UNSET_VALUE}
+                    onValueChange={(val) => setBloodGroup(val === UNSET_VALUE ? '' : val)}
+                  >
+                    <SelectTrigger id="patient-blood-group">
+                      <SelectValue placeholder="Select blood group" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={UNSET_VALUE}>Select blood group</SelectItem>
+                      {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => (
+                        <SelectItem key={bg} value={bg}>
+                          {bg}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+
+                <FormField label="Preferred Language" htmlFor="patient-language">
+                  <Input
+                    id="patient-language"
+                    type="text"
+                    value={preferredLanguage}
+                    onChange={(e) => setPreferredLanguage(e.target.value)}
+                  />
+                </FormField>
+
+                <div className="sm:col-span-2">
+                  <Separator className="my-2" />
+                </div>
+
+                <FormField label="Address Line" htmlFor="patient-address" className="sm:col-span-2">
+                  <Input
+                    id="patient-address"
+                    type="text"
+                    value={addressLine}
+                    onChange={(e) => setAddressLine(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField label="City" htmlFor="patient-city">
+                  <Input
+                    id="patient-city"
+                    type="text"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField label="State" htmlFor="patient-state">
+                  <Input
+                    id="patient-state"
+                    type="text"
+                    value={stateName}
+                    onChange={(e) => setStateName(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField label="Postal Code" htmlFor="patient-postal">
+                  <Input
+                    id="patient-postal"
+                    type="text"
+                    value={postalCode}
+                    onChange={(e) => setPostalCode(e.target.value)}
+                  />
+                </FormField>
+
+                <div className="hidden sm:block" />
+
+                <div className="sm:col-span-2">
+                  <Separator className="my-2" />
+                </div>
+
+                <FormField label="Emergency Contact Name" htmlFor="emergency-name">
+                  <Input
+                    id="emergency-name"
+                    type="text"
+                    value={emergencyContactName}
+                    onChange={(e) => setEmergencyContactName(e.target.value)}
+                  />
+                </FormField>
+
+                <FormField label="Emergency Contact Phone" htmlFor="emergency-phone">
+                  <Input
+                    id="emergency-phone"
+                    type="tel"
+                    value={emergencyContactPhone}
+                    onChange={(e) => setEmergencyContactPhone(e.target.value)}
+                    placeholder="+919876543210"
+                  />
+                </FormField>
+
+                <div className="pt-2 sm:col-span-2">
+                  <Button type="submit" disabled={isSaving}>
+                    {isSaving ? 'Saving...' : 'Save Changes'}
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
         )}
       </PortalShell>
     </AuthGuard>
