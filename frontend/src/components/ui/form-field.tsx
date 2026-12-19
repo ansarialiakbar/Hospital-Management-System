@@ -24,14 +24,14 @@ export function FormField({
   return (
     <div className={cn('space-y-1.5', className)}>
       {label && (
-        <Label htmlFor={htmlFor} className="inline-flex items-center gap-1">
-          <span>{label}</span>
+        <div className="flex items-center gap-1">
+          <Label htmlFor={htmlFor}>{label}</Label>
           {required && (
-            <span aria-hidden="true" className="text-destructive">
+            <span aria-hidden="true" className="text-sm font-medium leading-none text-destructive">
               *
             </span>
           )}
-        </Label>
+        </div>
       )}
       {children}
       {error ? (

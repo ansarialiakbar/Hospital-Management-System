@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { CalendarDays } from 'lucide-react';
 import type { DoctorAppointmentItem, PaginatedResponse } from '@hms/shared';
 import { AuthGuard } from '@/components/AuthGuard';
 import { PortalShell } from '@/components/PortalShell';
@@ -9,6 +10,20 @@ import {
   DoctorCancelAppointmentModal,
   DoctorRescheduleAppointmentModal,
 } from '@/components/doctor/DoctorAppointmentModals';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge, StatusBadge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { useAuth } from '@/hooks/useAuth';
 import { ApiClientError } from '@/lib/api-client';
 import {
@@ -18,6 +33,7 @@ import {
   getAppointmentStatusMeta,
   getRefundStatusMeta,
 } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { doctorService } from '@/services/doctor.service';
 
 type DoctorScope = 'today' | 'upcoming' | 'history' | 'all';
@@ -64,62 +80,63 @@ export default function DoctorAppointmentsPage() {
         title="Doctor Appointments"
         subtitle="View today's patient queue, upcoming consultations, and full appointment history."
       >
-        <div className="mb-6 flex flex-wrap gap-2">
-          {(['today', 'upcoming', 'history', 'all'] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => handleScopeChange(tab)}
-              className={`rounded-full px-4 py-2 text-sm font-semibold capitalize transition ${
-                scope === tab
-                  ? 'bg-teal-700 text-white shadow-sm'
-                  : 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              {tab}
-            </button>
-          ))}
+        <div className="mb-6 inline-flex flex-wrap items-center gap-1 rounded-xl border border-border bg-muted/70 p-1">
+          {(['today', 'upcoming', 'history', 'all'] as const).map((tab) => {
+            const active = scope === tab;
+            return (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => handleScopeChange(tab)}
+                className={cn(
+                  'rounded-lg px-4 py-1.5 text-sm font-semibold capitalize transition',
+                  active
+                    ? 'bg-card text-navy shadow-sm'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {tab}
+              </button>
+            );
+          })}
         </div>
 
         {banner && (
-          <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-            {banner}
-          </div>
+          <Alert variant="success" className="mb-4">
+            <AlertDescription>{banner}</AlertDescription>
+          </Alert>
         )}
 
         {error && (
-          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            {error}
-          </div>
+          <Alert variant="destructive" className="mb-4">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         )}
 
         {isLoading ? (
-          <div className="h-48 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+          <Skeleton className="h-52 w-full rounded-xl" />
         ) : !data || data.items.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
-            <h2 className="text-base font-semibold text-slate-900">
-              No {scope === 'all' ? '' : scope} appointments found
-            </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Patient consultations matching this filter will appear here.
-            </p>
-          </div>
+          <EmptyState
+            icon={<CalendarDays className="h-5 w-5" />}
+            title={`No ${scope === 'all' ? '' : `${scope} `}appointments found`}
+            description="Patient consultations matching this filter will appear here."
+          />
         ) : (
           <div className="space-y-4">
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3">Ref / Token</th>
-                    <th className="px-4 py-3">Patient</th>
-                    <th className="px-4 py-3">Service &amp; Reason</th>
-                    <th className="px-4 py-3">Date &amp; Time</th>
-                    <th className="px-4 py-3">Fee</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
+            <Card className="overflow-hidden">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Ref / Token</TableHead>
+                    <TableHead>Patient</TableHead>
+                    <TableHead>Service &amp; Reason</TableHead>
+                    <TableHead>Date &amp; Time</TableHead>
+                    <TableHead>Fee</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {data.items.map((item) => {
                     const statusMeta = getAppointmentStatusMeta(item.status);
                     const canDoctorReschedule =
@@ -131,131 +148,138 @@ export default function DoctorAppointmentsPage() {
                         item.status === 'ARRIVED') &&
                       new Date(item.scheduledEndUtc).getTime() > Date.now();
                     return (
-                      <tr key={item.id}>
-                        <td className="px-4 py-3">
-                          <div className="font-mono text-xs font-semibold text-slate-700">
+                      <TableRow key={item.id}>
+                        <TableCell>
+                          <div className="font-mono text-xs font-semibold text-navy">
                             {item.bookingReference}
                           </div>
                           {item.queueNumber !== null && (
-                            <div className="text-xs text-slate-500">Token #{item.queueNumber}</div>
+                            <Badge variant="navy" className="mt-1 tabular-nums">
+                              Token #{item.queueNumber}
+                            </Badge>
                           )}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-medium text-slate-900">{item.patient.fullName}</div>
-                          <div className="text-xs text-slate-500">
+                        </TableCell>
+                        <TableCell>
+                          <div className="font-medium text-navy">{item.patient.fullName}</div>
+                          <div className="text-xs text-muted-foreground">
                             Lang: {item.patient.preferredLanguage}
                           </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="text-slate-800">
+                        </TableCell>
+                        <TableCell>
+                          <div className="text-foreground">
                             {item.serviceName ?? 'General Consultation'}
                           </div>
                           {item.reasonForVisit && (
-                            <div className="max-w-xs truncate text-xs text-slate-500">
+                            <div className="max-w-xs truncate text-xs text-muted-foreground">
                               {item.reasonForVisit}
                             </div>
                           )}
-                        </td>
-                        <td className="px-4 py-3 text-slate-700">
-                          <div>{formatAppointmentDate(item.scheduledStartUtc, timezone)}</div>
-                          <div className="text-xs text-slate-500">
+                        </TableCell>
+                        <TableCell>
+                          <div className="font-medium text-foreground">
+                            {formatAppointmentDate(item.scheduledStartUtc, timezone)}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
                             {formatAppointmentTimeRange(
                               item.scheduledStartUtc,
                               item.scheduledEndUtc,
                               timezone,
                             )}
                           </div>
-                        </td>
-                        <td className="px-4 py-3 font-semibold text-slate-900">
+                        </TableCell>
+                        <TableCell className="font-semibold tabular-nums text-navy">
                           {formatCurrencyFromPaise(item.consultationFeePaise)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusMeta.badgeClass}`}
-                          >
-                            {statusMeta.label}
-                          </span>
+                        </TableCell>
+                        <TableCell>
+                          <StatusBadge meta={statusMeta} />
                           {item.refundStatus && (
                             <div className="mt-1">
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${getRefundStatusMeta(item.refundStatus).badgeClass}`}
-                              >
+                              <Badge variant={getRefundStatusMeta(item.refundStatus).tone}>
                                 {getRefundStatusMeta(item.refundStatus).label}
                                 {item.refundAmountPaise
                                   ? ` · ${formatCurrencyFromPaise(item.refundAmountPaise)}`
                                   : ''}
-                              </span>
+                              </Badge>
                             </div>
                           )}
                           {item.cancellationReason && (
-                            <div className="mt-1 max-w-[180px] truncate text-[11px] text-slate-500">
+                            <div className="mt-1 max-w-[180px] truncate text-[11px] text-muted-foreground">
                               {item.cancellationReason}
                             </div>
                           )}
-                        </td>
-                        <td className="px-4 py-3 text-right">
+                        </TableCell>
+                        <TableCell className="text-right">
                           <div className="inline-flex flex-wrap justify-end gap-1.5">
                             {canDoctorReschedule && (
-                              <button
+                              <Button
                                 type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 px-2.5 text-xs"
                                 onClick={() => setRescheduleTarget(item)}
-                                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                               >
                                 Reschedule
-                              </button>
+                              </Button>
                             )}
                             {canDoctorCancel && (
-                              <button
+                              <Button
                                 type="button"
+                                variant="outline"
+                                size="sm"
+                                className="h-7 border-red-200 px-2.5 text-xs text-destructive hover:bg-red-50 hover:text-destructive"
                                 onClick={() => setCancelTarget(item)}
-                                className="rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
                               >
                                 Cancel
-                              </button>
+                              </Button>
                             )}
-                            <button
+                            <Button
                               type="button"
+                              variant="secondary"
+                              size="sm"
+                              className="h-7 px-2.5 text-xs"
                               onClick={() => setHistoryAppointmentId(item.id)}
-                              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
                             >
                               History
-                            </button>
+                            </Button>
                           </div>
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
+                </TableBody>
+              </Table>
+            </Card>
 
             {data.pagination.totalPages > 1 && (
-              <div className="flex items-center justify-between text-sm text-slate-600">
+              <div className="flex items-center justify-between text-sm text-muted-foreground">
                 <span>
                   Page {data.pagination.page} of {data.pagination.totalPages}
                 </span>
                 <div className="flex gap-2">
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 disabled:opacity-50"
                   >
                     Previous
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     disabled={page >= data.pagination.totalPages}
                     onClick={() => setPage((p) => p + 1)}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 disabled:opacity-50"
                   >
                     Next
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
           </div>
         )}
+
         {cancelTarget && (
           <DoctorCancelAppointmentModal
             appointment={cancelTarget}

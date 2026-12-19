@@ -2,10 +2,14 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { Eye, Info } from 'lucide-react';
 import type { DoctorFullProfile } from '@hms/shared';
 import { AuthGuard } from '@/components/AuthGuard';
 import { PortalShell } from '@/components/PortalShell';
 import { DoctorPublicProfileView } from '@/components/doctor/DoctorPublicProfileView';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ApiClientError } from '@/lib/api-client';
 import { doctorService } from '@/services/doctor.service';
 
@@ -30,29 +34,32 @@ export default function DoctorProfilePreviewPage() {
         title="Profile Preview"
         subtitle="See how patients view your credentials, clinic details, and services."
         actions={
-          <Link
-            href="/doctor/profile"
-            className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
-          >
-            Edit Profile
-          </Link>
+          <Button asChild size="sm">
+            <Link href="/doctor/profile">
+              <Eye className="h-4 w-4" />
+              <span>Edit Profile</span>
+            </Link>
+          </Button>
         }
       >
         {isLoading ? (
-          <div className="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+          <Skeleton className="h-72 w-full rounded-xl" />
         ) : error ? (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">
-            {error}
-          </div>
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         ) : profile ? (
           <div className="space-y-4">
             {profile.approvalStatus !== 'APPROVED' && (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
-                Preview Mode: Your profile status is currently <strong>{profile.approvalStatus}</strong>.
-                It will become publicly searchable at{' '}
-                <span className="font-mono">/doctors/{profile.slug}</span> once approved by an
-                administrator.
-              </div>
+              <Alert variant="warning" className="text-xs">
+                <Info className="h-4 w-4" />
+                <AlertDescription className="text-xs">
+                  Preview Mode: Your profile status is currently{' '}
+                  <strong>{profile.approvalStatus}</strong>. It will become publicly searchable at{' '}
+                  <span className="font-mono">/doctors/{profile.slug}</span> once approved by an
+                  administrator.
+                </AlertDescription>
+              </Alert>
             )}
 
             <DoctorPublicProfileView

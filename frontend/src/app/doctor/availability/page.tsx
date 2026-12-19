@@ -1,7 +1,15 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Clock, Edit3, Plus, Trash2 } from 'lucide-react';
+import {
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Edit3,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import type {
   AppointmentSlotItem,
   DoctorAvailabilityRule,
@@ -10,8 +18,31 @@ import type {
 import { AuthGuard } from '@/components/AuthGuard';
 import { PortalShell } from '@/components/PortalShell';
 import { useToast } from '@/components/ToastProvider';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ApiClientError } from '@/lib/api-client';
-import { formatAppointmentTimeRange } from '@/lib/format';
+import { formatAppointmentTimeRange, getSlotStatusMeta } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { availabilityService } from '@/services/availability.service';
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -308,634 +339,614 @@ export default function DoctorAvailabilityPage() {
         subtitle="Configure weekly working hours, breaks, extra hours, holidays, and inspect your slot calendar."
       >
         <div className="space-y-8">
-          {/* Calendar + Day Slot Inspector */}
           <section className="grid gap-6 lg:grid-cols-3">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
-                  <CalendarIcon className="h-5 w-5 text-teal-700" />
-                  Schedule Calendar {month ? `(${month})` : ''}
-                </h2>
+            <Card className="lg:col-span-2">
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-4">
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <CalendarIcon className="h-5 w-5 text-primary" />
+                  <span>Schedule Calendar {month ? `(${month})` : ''}</span>
+                </CardTitle>
                 <div className="flex items-center gap-2">
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-8 w-8"
                     onClick={() => month && setMonth(shiftMonth(month, -1))}
-                    className="rounded-lg border border-slate-300 p-1.5 hover:bg-slate-50"
                     aria-label="Previous month"
                   >
                     <ChevronLeft className="h-4 w-4" />
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-8 w-8"
                     onClick={() => month && setMonth(shiftMonth(month, 1))}
-                    className="rounded-lg border border-slate-300 p-1.5 hover:bg-slate-50"
                     aria-label="Next month"
                   >
                     <ChevronRight className="h-4 w-4" />
-                  </button>
+                  </Button>
                 </div>
-              </div>
-
-              {isLoading || !calendar ? (
-                <div className="h-72 animate-pulse rounded-xl bg-slate-100" />
-              ) : (
-                <>
-                  <div className="grid grid-cols-7 gap-1.5 text-center text-xs font-semibold text-slate-500">
-                    {DAY_SHORT.map((d) => (
-                      <div key={d} className="py-1">
-                        {d}
-                      </div>
-                    ))}
-                  </div>
-                  <div className="mt-1 grid grid-cols-7 gap-1.5">
-                    {Array.from({ length: firstDayOffset }).map((_, idx) => (
-                      <div key={`empty-${idx}`} className="h-20 rounded-lg bg-slate-50/60" />
-                    ))}
-                    {calendar.days.map((day) => {
-                      const isSelected = selectedDate === day.date;
-                      const dayNum = Number(day.date.slice(8, 10));
-                      return (
-                        <button
-                          key={day.date}
-                          type="button"
-                          onClick={() => setSelectedDate(day.date)}
-                          className={`flex h-20 flex-col justify-between rounded-xl border p-2 text-left transition ${
-                            isSelected
-                              ? 'border-teal-600 bg-teal-50/70 ring-1 ring-teal-600'
-                              : day.isBlockedOrHoliday
-                                ? 'border-rose-200 bg-rose-50/50 hover:border-rose-300'
-                                : 'border-slate-200 bg-white hover:border-slate-300'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-slate-800">{dayNum}</span>
-                            {day.isBlockedOrHoliday && (
-                              <span className="rounded bg-rose-100 px-1 text-[10px] font-semibold text-rose-700">
-                                Off
-                              </span>
-                            )}
-                            {!day.isBlockedOrHoliday && day.hasExtraHours && (
-                              <span className="rounded bg-sky-100 px-1 text-[10px] font-semibold text-sky-700">
-                                +Hrs
-                              </span>
-                            )}
-                          </div>
-                          <div className="space-y-0.5 text-[10px]">
-                            {day.availableCount > 0 && (
-                              <div className="font-semibold text-teal-700">
-                                {day.availableCount} open
-                              </div>
-                            )}
-                            {day.bookedCount > 0 && (
-                              <div className="font-semibold text-indigo-700">
-                                {day.bookedCount} booked
-                              </div>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-            </div>
-
-            {/* Day Slot Inspector */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <h3 className="flex items-center gap-2 text-base font-semibold text-slate-900">
-                <Clock className="h-4 w-4 text-teal-700" />
-                Slots for {selectedDate || '—'}
-              </h3>
-              <p className="mt-1 text-xs text-slate-500">
-                Timezone: {calendar?.timezone ?? 'Asia/Kolkata'}
-              </p>
-
-              {isLoadingSlots ? (
-                <div className="mt-4 h-48 animate-pulse rounded-xl bg-slate-100" />
-              ) : daySlots.length === 0 ? (
-                <div className="mt-4 rounded-xl border border-dashed border-slate-300 p-6 text-center text-xs text-slate-500">
-                  No slots generated for this date yet. Add a weekly rule or extra hours and click
-                  Generate Slots.
-                </div>
-              ) : (
-                <div className="mt-4 max-h-80 space-y-2 overflow-y-auto pr-1">
-                  {daySlots.map((slot) => {
-                    const isBookedOrHeld = slot.status === 'BOOKED' || slot.status === 'HELD';
-                    return (
-                      <div
-                        key={slot.id}
-                        className="flex items-center justify-between rounded-xl border border-slate-200 px-3 py-2 text-xs"
-                      >
-                        <div>
-                          <div className="font-semibold text-slate-900">
-                            {formatAppointmentTimeRange(
-                              slot.startTimeUtc,
-                              slot.endTimeUtc,
-                              calendar?.timezone ?? 'Asia/Kolkata',
-                            )}
-                          </div>
-                          <span
-                            className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                              slot.status === 'AVAILABLE'
-                                ? 'bg-teal-100 text-teal-800'
-                                : slot.status === 'BOOKED'
-                                  ? 'bg-indigo-100 text-indigo-800'
-                                  : slot.status === 'HELD'
-                                    ? 'bg-amber-100 text-amber-800'
-                                    : 'bg-slate-200 text-slate-700'
-                            }`}
-                          >
-                            {slot.status}
-                          </span>
-                        </div>
-
-                        {!isBookedOrHeld && (
-                          <button
-                            type="button"
-                            onClick={() => void handleToggleSlot(slot)}
-                            className="rounded-lg border border-slate-300 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
-                          >
-                            {slot.status === 'BLOCKED' ? 'Unblock' : 'Block'}
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </section>
-
-          {/* Generate Slots Bar */}
-          <form
-            onSubmit={handleGenerateSlots}
-            className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-          >
-            <div>
-              <h2 className="text-base font-semibold text-slate-900">
-                Generate Bookable Appointment Slots
-              </h2>
-              <p className="text-xs text-slate-500">
-                Materializes future slots from your weekly hours &amp; exceptions while respecting
-                breaks, holidays, and daily caps.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-end gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-600">From</label>
-                <input
-                  type="date"
-                  required
-                  value={genFromDate}
-                  onChange={(e) => setGenFromDate(e.target.value)}
-                  className="mt-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600">To</label>
-                <input
-                  type="date"
-                  required
-                  value={genToDate}
-                  onChange={(e) => setGenToDate(e.target.value)}
-                  className="mt-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={isGenerating}
-                className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-              >
-                {isGenerating ? 'Generating...' : 'Generate Slots'}
-              </button>
-            </div>
-          </form>
-
-          {/* Weekly Schedule + Date Exceptions */}
-          <section className="grid gap-6 lg:grid-cols-2">
-            {/* Weekly Working Schedule */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-slate-900">Weekly Working Days</h2>
-              <form onSubmit={handleCreateWeekly} className="mt-4 grid gap-3 sm:grid-cols-2">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-600">Day of Week</label>
-                  <select
-                    value={dayOfWeek}
-                    onChange={(e) => setDayOfWeek(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  >
-                    {DAY_NAMES.map((name, idx) => (
-                      <option key={name} value={idx}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">Start Time</label>
-                  <input
-                    type="time"
-                    required
-                    value={startTime}
-                    onChange={(e) => setStartTime(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">End Time</label>
-                  <input
-                    type="time"
-                    required
-                    value={endTime}
-                    onChange={(e) => setEndTime(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">
-                    Break Start (Optional)
-                  </label>
-                  <input
-                    type="time"
-                    value={breakStartTime}
-                    onChange={(e) => setBreakStartTime(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">
-                    Break End (Optional)
-                  </label>
-                  <input
-                    type="time"
-                    value={breakEndTime}
-                    onChange={(e) => setBreakEndTime(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">
-                    Slot Duration (Mins)
-                  </label>
-                  <input
-                    type="number"
-                    min={5}
-                    max={180}
-                    value={slotDurationMins}
-                    onChange={(e) => setSlotDurationMins(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">
-                    Daily Max Appointments
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={200}
-                    value={maxAppointments}
-                    onChange={(e) => setMaxAppointments(e.target.value)}
-                    placeholder="Unlimited"
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <button
-                    type="submit"
-                    disabled={isCreatingWeekly}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-                  >
-                    <Plus className="h-4 w-4" />
-                    {isCreatingWeekly ? 'Saving...' : 'Add Weekly Hours'}
-                  </button>
-                </div>
-              </form>
-
-              <div className="mt-5 space-y-2">
-                {weeklyRules.length === 0 ? (
-                  <p className="text-sm text-slate-500">No weekly working hours configured yet.</p>
+              </CardHeader>
+              <CardContent>
+                {isLoading || !calendar ? (
+                  <Skeleton className="h-72 w-full rounded-xl" />
                 ) : (
-                  weeklyRules.map((r) => (
-                    <div
-                      key={r.id}
-                      className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3 text-sm"
-                    >
-                      <div>
-                        <div className="font-semibold text-slate-900">
-                          {DAY_NAMES[r.dayOfWeek ?? 0]} · {r.startTime}–{r.endTime}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {r.slotDurationMins ?? 15} min slots
-                          {r.breakStartTime && r.breakEndTime
-                            ? ` · Break ${r.breakStartTime}–${r.breakEndTime}`
-                            : ''}
-                          {r.maxAppointments ? ` · Max ${r.maxAppointments}/day` : ''}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(r)}
-                          className="text-slate-500 hover:text-teal-700"
-                          aria-label="Edit schedule"
-                        >
-                          <Edit3 className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteRule(r.id)}
-                          className="text-slate-400 hover:text-rose-600"
-                          aria-label="Delete schedule"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {/* Extra Hours, Blocked Dates & Holidays */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-slate-900">
-                Extra Hours, Holidays &amp; Leave
-              </h2>
-              <form onSubmit={handleCreateException} className="mt-4 grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">Type</label>
-                  <select
-                    value={exceptionType}
-                    onChange={(e) =>
-                      setExceptionType(e.target.value as 'EXTRA_HOURS' | 'BLOCKED_DATE' | 'HOLIDAY')
-                    }
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  >
-                    <option value="HOLIDAY">Holiday / Leave</option>
-                    <option value="BLOCKED_DATE">Block Unavailable Date</option>
-                    <option value="EXTRA_HOURS">Additional Working Hours</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">Date</label>
-                  <input
-                    type="date"
-                    required
-                    value={exceptionDate}
-                    onChange={(e) => setExceptionDate(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-
-                {exceptionType === 'EXTRA_HOURS' && (
                   <>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-600">Start Time</label>
-                      <input
-                        type="time"
-                        required
-                        value={excStartTime}
-                        onChange={(e) => setExcStartTime(e.target.value)}
-                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                      />
+                    <div className="grid grid-cols-7 gap-1.5 text-center text-xs font-semibold text-muted-foreground">
+                      {DAY_SHORT.map((d) => (
+                        <div key={d} className="py-1">
+                          {d}
+                        </div>
+                      ))}
                     </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-600">End Time</label>
-                      <input
-                        type="time"
-                        required
-                        value={excEndTime}
-                        onChange={(e) => setExcEndTime(e.target.value)}
-                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-600">
-                        Duration (Mins)
-                      </label>
-                      <input
-                        type="number"
-                        min={5}
-                        max={180}
-                        value={excDuration}
-                        onChange={(e) => setExcDuration(e.target.value)}
-                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-600">
-                        Max Appointments
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={200}
-                        value={excMaxAppts}
-                        onChange={(e) => setExcMaxAppts(e.target.value)}
-                        placeholder="Unlimited"
-                        className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                      />
+                    <div className="mt-1 grid grid-cols-7 gap-1.5">
+                      {Array.from({ length: firstDayOffset }).map((_, idx) => (
+                        <div key={`empty-${idx}`} className="h-20 rounded-lg bg-muted/40" />
+                      ))}
+                      {calendar.days.map((day) => {
+                        const isSelected = selectedDate === day.date;
+                        const dayNum = Number(day.date.slice(8, 10));
+                        return (
+                          <button
+                            key={day.date}
+                            type="button"
+                            onClick={() => setSelectedDate(day.date)}
+                            className={cn(
+                              'flex h-20 flex-col justify-between rounded-xl border p-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                              isSelected
+                                ? 'border-primary bg-accent/70 ring-1 ring-primary'
+                                : day.isBlockedOrHoliday
+                                  ? 'border-red-200 bg-red-50/50 hover:border-red-300'
+                                  : 'border-border bg-card hover:border-slate-300',
+                            )}
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs font-bold tabular-nums text-navy">
+                                {dayNum}
+                              </span>
+                              {day.isBlockedOrHoliday && (
+                                <span className="rounded bg-red-100 px-1 text-[10px] font-semibold text-red-700">
+                                  Off
+                                </span>
+                              )}
+                              {!day.isBlockedOrHoliday && day.hasExtraHours && (
+                                <span className="rounded bg-sky-100 px-1 text-[10px] font-semibold text-sky-700">
+                                  +Hrs
+                                </span>
+                              )}
+                            </div>
+                            <div className="space-y-0.5 text-[10px]">
+                              {day.availableCount > 0 && (
+                                <div className="font-semibold text-primary">
+                                  {day.availableCount} open
+                                </div>
+                              )}
+                              {day.bookedCount > 0 && (
+                                <div className="font-semibold text-navy">
+                                  {day.bookedCount} booked
+                                </div>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
                   </>
                 )}
+              </CardContent>
+            </Card>
 
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-600">
-                    Reason / Note (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={excReason}
-                    onChange={(e) => setExcReason(e.target.value)}
-                    placeholder="e.g., Medical conference, Evening clinic"
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <Clock className="h-4 w-4 text-primary" />
+                  <span>Slots for {selectedDate || '—'}</span>
+                </CardTitle>
+                <CardDescription>
+                  Timezone: {calendar?.timezone ?? 'Asia/Kolkata'}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {isLoadingSlots ? (
+                  <Skeleton className="h-48 w-full rounded-xl" />
+                ) : daySlots.length === 0 ? (
+                  <EmptyState
+                    title="No slots generated"
+                    description="Add a weekly rule or extra hours and click Generate Slots."
+                    className="px-4 py-6"
                   />
+                ) : (
+                  <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
+                    {daySlots.map((slot) => {
+                      const isBookedOrHeld = slot.status === 'BOOKED' || slot.status === 'HELD';
+                      return (
+                        <div
+                          key={slot.id}
+                          className="flex items-center justify-between rounded-xl border border-border bg-card px-3 py-2 text-xs"
+                        >
+                          <div>
+                            <div className="font-semibold text-navy">
+                              {formatAppointmentTimeRange(
+                                slot.startTimeUtc,
+                                slot.endTimeUtc,
+                                calendar?.timezone ?? 'Asia/Kolkata',
+                              )}
+                            </div>
+                            <Badge
+                              variant={getSlotStatusMeta(slot.status).tone}
+                              className="mt-1 px-2 py-0 text-[10px]"
+                            >
+                              {slot.status}
+                            </Badge>
+                          </div>
+
+                          {!isBookedOrHeld && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 px-2.5 text-[11px]"
+                              onClick={() => void handleToggleSlot(slot)}
+                            >
+                              {slot.status === 'BLOCKED' ? 'Unblock' : 'Block'}
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </section>
+
+          <Card>
+            <CardContent className="p-5">
+              <form
+                onSubmit={handleGenerateSlots}
+                className="flex flex-wrap items-end justify-between gap-4"
+              >
+                <div>
+                  <h2 className="text-base font-semibold text-navy">
+                    Generate Bookable Appointment Slots
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Materializes future slots from your weekly hours &amp; exceptions while
+                    respecting breaks, holidays, and daily caps.
+                  </p>
                 </div>
-                <div className="sm:col-span-2">
-                  <button
-                    type="submit"
-                    disabled={isCreatingException}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-                  >
-                    <Plus className="h-4 w-4" />
-                    {isCreatingException ? 'Saving...' : 'Save Exception'}
-                  </button>
+                <div className="flex flex-wrap items-end gap-3">
+                  <FormField label="From" htmlFor="gen-from-date">
+                    <Input
+                      id="gen-from-date"
+                      type="date"
+                      required
+                      value={genFromDate}
+                      onChange={(e) => setGenFromDate(e.target.value)}
+                    />
+                  </FormField>
+                  <FormField label="To" htmlFor="gen-to-date">
+                    <Input
+                      id="gen-to-date"
+                      type="date"
+                      required
+                      value={genToDate}
+                      onChange={(e) => setGenToDate(e.target.value)}
+                    />
+                  </FormField>
+                  <Button type="submit" disabled={isGenerating}>
+                    {isGenerating ? 'Generating...' : 'Generate Slots'}
+                  </Button>
                 </div>
               </form>
+            </CardContent>
+          </Card>
 
-              <div className="mt-5 space-y-2">
-                {exceptionRules.length === 0 ? (
-                  <p className="text-sm text-slate-500">
-                    No holidays, blocked dates, or extra working hours set.
-                  </p>
-                ) : (
-                  exceptionRules.map((r) => (
-                    <div
-                      key={r.id}
-                      className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3 text-sm"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-slate-900">{r.specificDate}</span>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                              r.scheduleType === 'EXTRA_HOURS'
-                                ? 'bg-sky-100 text-sky-800'
-                                : 'bg-rose-100 text-rose-800'
-                            }`}
+          <section className="grid gap-6 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Weekly Working Days</CardTitle>
+                <CardDescription>
+                  Define recurring OPD session hours, lunch breaks, and slot intervals.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handleCreateWeekly} className="grid gap-3 sm:grid-cols-2">
+                  <FormField label="Day of Week" htmlFor="weekly-day" className="sm:col-span-2">
+                    <Select value={dayOfWeek} onValueChange={setDayOfWeek}>
+                      <SelectTrigger id="weekly-day">
+                        <SelectValue placeholder="Choose day" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {DAY_NAMES.map((name, idx) => (
+                          <SelectItem key={name} value={String(idx)}>
+                            {name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FormField>
+                  <FormField label="Start Time" htmlFor="weekly-start" required>
+                    <Input
+                      id="weekly-start"
+                      type="time"
+                      required
+                      value={startTime}
+                      onChange={(e) => setStartTime(e.target.value)}
+                    />
+                  </FormField>
+                  <FormField label="End Time" htmlFor="weekly-end" required>
+                    <Input
+                      id="weekly-end"
+                      type="time"
+                      required
+                      value={endTime}
+                      onChange={(e) => setEndTime(e.target.value)}
+                    />
+                  </FormField>
+                  <FormField label="Break Start (Optional)" htmlFor="weekly-break-start">
+                    <Input
+                      id="weekly-break-start"
+                      type="time"
+                      value={breakStartTime}
+                      onChange={(e) => setBreakStartTime(e.target.value)}
+                    />
+                  </FormField>
+                  <FormField label="Break End (Optional)" htmlFor="weekly-break-end">
+                    <Input
+                      id="weekly-break-end"
+                      type="time"
+                      value={breakEndTime}
+                      onChange={(e) => setBreakEndTime(e.target.value)}
+                    />
+                  </FormField>
+                  <FormField label="Slot Duration (Mins)" htmlFor="weekly-duration">
+                    <Input
+                      id="weekly-duration"
+                      type="number"
+                      min={5}
+                      max={180}
+                      value={slotDurationMins}
+                      onChange={(e) => setSlotDurationMins(e.target.value)}
+                    />
+                  </FormField>
+                  <FormField label="Daily Max Appointments" htmlFor="weekly-max">
+                    <Input
+                      id="weekly-max"
+                      type="number"
+                      min={1}
+                      max={200}
+                      value={maxAppointments}
+                      onChange={(e) => setMaxAppointments(e.target.value)}
+                      placeholder="Unlimited"
+                    />
+                  </FormField>
+                  <div className="sm:col-span-2">
+                    <Button type="submit" disabled={isCreatingWeekly}>
+                      <Plus className="h-4 w-4" />
+                      <span>{isCreatingWeekly ? 'Saving...' : 'Add Weekly Hours'}</span>
+                    </Button>
+                  </div>
+                </form>
+
+                <Separator className="my-5" />
+
+                <div className="space-y-2">
+                  {weeklyRules.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      No weekly working hours configured yet.
+                    </p>
+                  ) : (
+                    weeklyRules.map((r) => (
+                      <div
+                        key={r.id}
+                        className="flex items-center justify-between rounded-xl border border-border px-4 py-3 text-sm"
+                      >
+                        <div>
+                          <div className="font-semibold text-navy">
+                            {DAY_NAMES[r.dayOfWeek ?? 0]} · {r.startTime}–{r.endTime}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {r.slotDurationMins ?? 15} min slots
+                            {r.breakStartTime && r.breakEndTime
+                              ? ` · Break ${r.breakStartTime}–${r.breakEndTime}`
+                              : ''}
+                            {r.maxAppointments ? ` · Max ${r.maxAppointments}/day` : ''}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-primary"
+                            onClick={() => openEditModal(r)}
+                            aria-label="Edit schedule"
                           >
-                            {r.scheduleType.replace('_', ' ')}
-                          </span>
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {r.startTime && r.endTime ? `${r.startTime}–${r.endTime} · ` : ''}
-                          {r.reason ?? 'No note'}
+                            <Edit3 className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                            onClick={() => void handleDeleteRule(r.id)}
+                            aria-label="Delete schedule"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openEditModal(r)}
-                          className="text-slate-500 hover:text-teal-700"
-                          aria-label="Edit exception"
-                        >
-                          <Edit3 className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteRule(r.id)}
-                          className="text-slate-400 hover:text-rose-600"
-                          aria-label="Delete exception"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                    ))
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Extra Hours, Holidays &amp; Leave</CardTitle>
+                <CardDescription>
+                  Override specific dates without disrupting already booked patients.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handleCreateException} className="grid gap-3 sm:grid-cols-2">
+                  <FormField label="Type" htmlFor="exception-type">
+                    <Select
+                      value={exceptionType}
+                      onValueChange={(val) =>
+                        setExceptionType(val as 'EXTRA_HOURS' | 'BLOCKED_DATE' | 'HOLIDAY')
+                      }
+                    >
+                      <SelectTrigger id="exception-type">
+                        <SelectValue placeholder="Choose type" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="HOLIDAY">Holiday / Leave</SelectItem>
+                        <SelectItem value="BLOCKED_DATE">Block Unavailable Date</SelectItem>
+                        <SelectItem value="EXTRA_HOURS">Additional Working Hours</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </FormField>
+                  <FormField label="Date" htmlFor="exception-date" required>
+                    <Input
+                      id="exception-date"
+                      type="date"
+                      required
+                      value={exceptionDate}
+                      onChange={(e) => setExceptionDate(e.target.value)}
+                    />
+                  </FormField>
+
+                  {exceptionType === 'EXTRA_HOURS' && (
+                    <>
+                      <FormField label="Start Time" htmlFor="exc-start" required>
+                        <Input
+                          id="exc-start"
+                          type="time"
+                          required
+                          value={excStartTime}
+                          onChange={(e) => setExcStartTime(e.target.value)}
+                        />
+                      </FormField>
+                      <FormField label="End Time" htmlFor="exc-end" required>
+                        <Input
+                          id="exc-end"
+                          type="time"
+                          required
+                          value={excEndTime}
+                          onChange={(e) => setExcEndTime(e.target.value)}
+                        />
+                      </FormField>
+                      <FormField label="Duration (Mins)" htmlFor="exc-duration">
+                        <Input
+                          id="exc-duration"
+                          type="number"
+                          min={5}
+                          max={180}
+                          value={excDuration}
+                          onChange={(e) => setExcDuration(e.target.value)}
+                        />
+                      </FormField>
+                      <FormField label="Max Appointments" htmlFor="exc-max">
+                        <Input
+                          id="exc-max"
+                          type="number"
+                          min={1}
+                          max={200}
+                          value={excMaxAppts}
+                          onChange={(e) => setExcMaxAppts(e.target.value)}
+                          placeholder="Unlimited"
+                        />
+                      </FormField>
+                    </>
+                  )}
+
+                  <FormField
+                    label="Reason / Note (Optional)"
+                    htmlFor="exc-reason"
+                    className="sm:col-span-2"
+                  >
+                    <Input
+                      id="exc-reason"
+                      type="text"
+                      value={excReason}
+                      onChange={(e) => setExcReason(e.target.value)}
+                      placeholder="e.g., Medical conference, Evening clinic"
+                    />
+                  </FormField>
+                  <div className="sm:col-span-2">
+                    <Button type="submit" disabled={isCreatingException}>
+                      <Plus className="h-4 w-4" />
+                      <span>{isCreatingException ? 'Saving...' : 'Save Exception'}</span>
+                    </Button>
+                  </div>
+                </form>
+
+                <Separator className="my-5" />
+
+                <div className="space-y-2">
+                  {exceptionRules.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      No holidays, blocked dates, or extra working hours set.
+                    </p>
+                  ) : (
+                    exceptionRules.map((r) => (
+                      <div
+                        key={r.id}
+                        className="flex items-center justify-between rounded-xl border border-border px-4 py-3 text-sm"
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-navy">{r.specificDate}</span>
+                            <Badge
+                              variant={
+                                r.scheduleType === 'EXTRA_HOURS' ? 'info' : 'destructive'
+                              }
+                            >
+                              {r.scheduleType.replace('_', ' ')}
+                            </Badge>
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {r.startTime && r.endTime ? `${r.startTime}–${r.endTime} · ` : ''}
+                            {r.reason ?? 'No note'}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-primary"
+                            onClick={() => openEditModal(r)}
+                            aria-label="Edit exception"
+                          >
+                            <Edit3 className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                            onClick={() => void handleDeleteRule(r.id)}
+                            aria-label="Delete exception"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
+                    ))
+                  )}
+                </div>
+              </CardContent>
+            </Card>
           </section>
         </div>
 
-        {editingRule && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4">
-            <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-              <h2 className="text-lg font-bold text-slate-900">Edit Schedule Rule</h2>
-              <form onSubmit={handleSaveEdit} className="mt-4 space-y-3">
+        <Dialog
+          open={Boolean(editingRule)}
+          onOpenChange={(open) => {
+            if (!open) setEditingRule(null);
+          }}
+        >
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Edit Schedule Rule</DialogTitle>
+            </DialogHeader>
+            {editingRule && (
+              <form onSubmit={handleSaveEdit} className="space-y-3">
                 {editingRule.scheduleType !== 'BLOCKED_DATE' &&
                   editingRule.scheduleType !== 'HOLIDAY' && (
                     <>
                       <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-xs font-medium text-slate-600">
-                            Start Time
-                          </label>
-                          <input
+                        <FormField label="Start Time" htmlFor="edit-start" required>
+                          <Input
+                            id="edit-start"
                             type="time"
                             required
                             value={editStart}
                             onChange={(e) => setEditStart(e.target.value)}
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
                           />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-600">
-                            End Time
-                          </label>
-                          <input
+                        </FormField>
+                        <FormField label="End Time" htmlFor="edit-end" required>
+                          <Input
+                            id="edit-end"
                             type="time"
                             required
                             value={editEnd}
                             onChange={(e) => setEditEnd(e.target.value)}
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
                           />
-                        </div>
+                        </FormField>
                       </div>
                       <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-xs font-medium text-slate-600">
-                            Break Start
-                          </label>
-                          <input
+                        <FormField label="Break Start" htmlFor="edit-break-start">
+                          <Input
+                            id="edit-break-start"
                             type="time"
                             value={editBreakStart}
                             onChange={(e) => setEditBreakStart(e.target.value)}
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
                           />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-600">
-                            Break End
-                          </label>
-                          <input
+                        </FormField>
+                        <FormField label="Break End" htmlFor="edit-break-end">
+                          <Input
+                            id="edit-break-end"
                             type="time"
                             value={editBreakEnd}
                             onChange={(e) => setEditBreakEnd(e.target.value)}
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
                           />
-                        </div>
+                        </FormField>
                       </div>
                       <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-xs font-medium text-slate-600">
-                            Duration (Mins)
-                          </label>
-                          <input
+                        <FormField label="Duration (Mins)" htmlFor="edit-duration">
+                          <Input
+                            id="edit-duration"
                             type="number"
                             min={5}
                             max={180}
                             value={editDuration}
                             onChange={(e) => setEditDuration(e.target.value)}
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
                           />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-600">
-                            Daily Max
-                          </label>
-                          <input
+                        </FormField>
+                        <FormField label="Daily Max" htmlFor="edit-max">
+                          <Input
+                            id="edit-max"
                             type="number"
                             min={1}
                             max={200}
                             value={editMaxAppts}
                             onChange={(e) => setEditMaxAppts(e.target.value)}
-                            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
                           />
-                        </div>
+                        </FormField>
                       </div>
                     </>
                   )}
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">Reason / Note</label>
-                  <input
+                <FormField label="Reason / Note" htmlFor="edit-reason">
+                  <Input
+                    id="edit-reason"
                     type="text"
                     value={editReason}
                     onChange={(e) => setEditReason(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
                   />
-                </div>
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
+                </FormField>
+                <DialogFooter className="pt-2">
+                  <Button
                     type="button"
+                    variant="outline"
                     onClick={() => setEditingRule(null)}
-                    className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700"
                   >
                     Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={isSavingEdit}
-                    className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-                  >
+                  </Button>
+                  <Button type="submit" disabled={isSavingEdit}>
                     {isSavingEdit ? 'Saving...' : 'Save Changes'}
-                  </button>
-                </div>
+                  </Button>
+                </DialogFooter>
               </form>
-            </div>
-          </div>
-        )}
+            )}
+          </DialogContent>
+        </Dialog>
       </PortalShell>
     </AuthGuard>
   );

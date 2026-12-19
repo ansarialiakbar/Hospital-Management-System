@@ -2,14 +2,33 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Plus, Trash2 } from 'lucide-react';
+import { Eye, Plus, Trash2 } from 'lucide-react';
 import type { DoctorCatalogData, DoctorFullProfile } from '@hms/shared';
 import { AuthGuard } from '@/components/AuthGuard';
 import { PortalShell } from '@/components/PortalShell';
 import { useToast } from '@/components/ToastProvider';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
 import { ApiClientError } from '@/lib/api-client';
 import { formatCurrencyFromPaise } from '@/lib/format';
 import { doctorService } from '@/services/doctor.service';
+
+const UNSET_VALUE = '__UNSET__';
 
 export default function DoctorProfileManagementPage() {
   const toast = useToast();
@@ -293,561 +312,554 @@ export default function DoctorProfileManagementPage() {
         title="Doctor Profile Management"
         subtitle="Update your credentials, specializations, consultation fees, clinic details, and services."
         actions={
-          <Link
-            href="/doctor/preview"
-            className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Preview Public Profile
-          </Link>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/doctor/preview">
+              <Eye className="h-4 w-4" />
+              <span>Preview Public Profile</span>
+            </Link>
+          </Button>
         }
       >
         {banner && (
-          <div className="mb-4 rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800">
-            {banner}
-          </div>
+          <Alert variant="success" className="mb-4">
+            <AlertDescription>{banner}</AlertDescription>
+          </Alert>
         )}
         {error && (
-          <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            {error}
-          </div>
+          <Alert variant="destructive" className="mb-4">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         )}
 
         {isLoading ? (
-          <div className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+          <div className="space-y-4">
+            <Skeleton className="h-72 w-full rounded-xl" />
+            <Skeleton className="h-48 w-full rounded-xl" />
+          </div>
         ) : (
-          <div className="space-y-8">
-            {/* 1. Core Profile, Expertise, Languages & Clinic */}
-            <form
-              onSubmit={handleSaveCoreProfile}
-              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-            >
-              <h2 className="text-lg font-semibold text-slate-900">
-                Basic, Practice &amp; Clinic Details
-              </h2>
+          <div className="space-y-6">
+            <Card>
+              <CardHeader>
+                <CardTitle>Basic, Practice &amp; Clinic Details</CardTitle>
+                <CardDescription>
+                  Information shown to patients on the directory and appointment review pages.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handleSaveCoreProfile} className="space-y-5">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <FormField label="Full Name" htmlFor="doc-full-name" required>
+                      <Input
+                        id="doc-full-name"
+                        type="text"
+                        required
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                      />
+                    </FormField>
 
-              <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">Full Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">
-                    Profile Photo URL (Optional)
-                  </label>
-                  <input
-                    type="url"
-                    value={profilePhotoUrl}
-                    onChange={(e) => setProfilePhotoUrl(e.target.value)}
-                    placeholder="https://example.com/doctor-photo.jpg"
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">
-                    Experience (Years)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={80}
-                    required
-                    value={experienceYears}
-                    onChange={(e) => setExperienceYears(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">
-                    Consultation Fee (INR)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    required
-                    value={feeRupees}
-                    onChange={(e) => setFeeRupees(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">
-                    Consultation Duration (Minutes)
-                  </label>
-                  <input
-                    type="number"
-                    min={5}
-                    max={180}
-                    required
-                    value={durationMins}
-                    onChange={(e) => setDurationMins(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">Timezone</label>
-                  <input
-                    type="text"
-                    required
-                    value={timezone}
-                    onChange={(e) => setTimezone(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">
-                    Hospital / Clinic Name
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={clinicName}
-                    onChange={(e) => setClinicName(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">Clinic Address</label>
-                  <input
-                    type="text"
-                    required
-                    value={clinicAddress}
-                    onChange={(e) => setClinicAddress(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">City</label>
-                  <input
-                    type="text"
-                    required
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">State</label>
-                  <input
-                    type="text"
-                    required
-                    value={stateName}
-                    onChange={(e) => setStateName(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">Postal Code</label>
-                  <input
-                    type="text"
-                    value={postalCode}
-                    onChange={(e) => setPostalCode(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="flex items-end pb-2">
-                  <label className="inline-flex items-center gap-2 text-sm font-medium text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={isAcceptingBookings}
-                      onChange={(e) => setIsAcceptingBookings(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-teal-700"
-                    />
-                    Currently accepting new appointment bookings
-                  </label>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-sm font-medium text-slate-700">Biography</label>
-                  <textarea
-                    rows={3}
-                    value={bio}
-                    onChange={(e) => setBio(e.target.value)}
-                    placeholder="Share your clinical background and patient care philosophy..."
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
+                    <FormField label="Profile Photo URL (Optional)" htmlFor="doc-photo-url">
+                      <Input
+                        id="doc-photo-url"
+                        type="url"
+                        value={profilePhotoUrl}
+                        onChange={(e) => setProfilePhotoUrl(e.target.value)}
+                        placeholder="https://example.com/doctor-photo.jpg"
+                      />
+                    </FormField>
 
-              {/* Languages Spoken */}
-              <div className="mt-6 border-t border-slate-100 pt-5">
-                <label className="block text-sm font-medium text-slate-700">
-                  Languages Spoken
-                </label>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {languages.map((lang) => (
-                    <span
-                      key={lang}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-800"
+                    <FormField label="Experience (Years)" htmlFor="doc-exp" required>
+                      <Input
+                        id="doc-exp"
+                        type="number"
+                        min={0}
+                        max={80}
+                        required
+                        value={experienceYears}
+                        onChange={(e) => setExperienceYears(e.target.value)}
+                      />
+                    </FormField>
+
+                    <FormField label="Consultation Fee (INR)" htmlFor="doc-fee" required>
+                      <Input
+                        id="doc-fee"
+                        type="number"
+                        min={0}
+                        required
+                        value={feeRupees}
+                        onChange={(e) => setFeeRupees(e.target.value)}
+                      />
+                    </FormField>
+
+                    <FormField
+                      label="Consultation Duration (Minutes)"
+                      htmlFor="doc-duration"
+                      required
                     >
-                      {lang}
-                      {languages.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => setLanguages((prev) => prev.filter((l) => l !== lang))}
-                          className="text-slate-500 hover:text-rose-600"
-                        >
-                          ×
-                        </button>
-                      )}
-                    </span>
-                  ))}
-                </div>
-                <div className="mt-2 flex max-w-sm gap-2">
-                  <input
-                    type="text"
-                    value={newLanguage}
-                    onChange={(e) => setNewLanguage(e.target.value)}
-                    placeholder="e.g., Hindi, Kannada"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddLanguage}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    Add
-                  </button>
-                </div>
-              </div>
+                      <Input
+                        id="doc-duration"
+                        type="number"
+                        min={5}
+                        max={180}
+                        required
+                        value={durationMins}
+                        onChange={(e) => setDurationMins(e.target.value)}
+                      />
+                    </FormField>
 
-              {/* Expertise & Areas of Treatment */}
-              <div className="mt-6 border-t border-slate-100 pt-5">
-                <label className="block text-sm font-medium text-slate-700">
-                  Expertise &amp; Areas of Treatment
-                </label>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {expertise.length === 0 ? (
-                    <span className="text-xs text-slate-500">No treatment areas added yet.</span>
-                  ) : (
-                    expertise.map((area) => (
-                      <span
-                        key={area}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800"
+                    <FormField label="Timezone" htmlFor="doc-timezone" required>
+                      <Input
+                        id="doc-timezone"
+                        type="text"
+                        required
+                        value={timezone}
+                        onChange={(e) => setTimezone(e.target.value)}
+                      />
+                    </FormField>
+
+                    <FormField label="Hospital / Clinic Name" htmlFor="doc-clinic-name" required>
+                      <Input
+                        id="doc-clinic-name"
+                        type="text"
+                        required
+                        value={clinicName}
+                        onChange={(e) => setClinicName(e.target.value)}
+                      />
+                    </FormField>
+
+                    <FormField label="Clinic Address" htmlFor="doc-clinic-addr" required>
+                      <Input
+                        id="doc-clinic-addr"
+                        type="text"
+                        required
+                        value={clinicAddress}
+                        onChange={(e) => setClinicAddress(e.target.value)}
+                      />
+                    </FormField>
+
+                    <FormField label="City" htmlFor="doc-city" required>
+                      <Input
+                        id="doc-city"
+                        type="text"
+                        required
+                        value={city}
+                        onChange={(e) => setCity(e.target.value)}
+                      />
+                    </FormField>
+
+                    <FormField label="State" htmlFor="doc-state" required>
+                      <Input
+                        id="doc-state"
+                        type="text"
+                        required
+                        value={stateName}
+                        onChange={(e) => setStateName(e.target.value)}
+                      />
+                    </FormField>
+
+                    <FormField label="Postal Code" htmlFor="doc-postal">
+                      <Input
+                        id="doc-postal"
+                        type="text"
+                        value={postalCode}
+                        onChange={(e) => setPostalCode(e.target.value)}
+                      />
+                    </FormField>
+
+                    <div className="flex items-end pb-2">
+                      <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
+                        <Checkbox
+                          checked={isAcceptingBookings}
+                          onCheckedChange={(checked) => setIsAcceptingBookings(checked === true)}
+                        />
+                        <span>Currently accepting new appointment bookings</span>
+                      </label>
+                    </div>
+
+                    <FormField label="Biography" htmlFor="doc-bio" className="sm:col-span-2">
+                      <Textarea
+                        id="doc-bio"
+                        rows={3}
+                        value={bio}
+                        onChange={(e) => setBio(e.target.value)}
+                        placeholder="Share your clinical background and patient care philosophy..."
+                      />
+                    </FormField>
+                  </div>
+
+                  <Separator />
+
+                  <div>
+                    <div className="text-sm font-medium text-foreground">Languages Spoken</div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {languages.map((lang) => (
+                        <Badge key={lang} variant="neutral" className="gap-1.5 py-1">
+                          <span>{lang}</span>
+                          {languages.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLanguages((prev) => prev.filter((l) => l !== lang))
+                              }
+                              className="text-muted-foreground hover:text-destructive"
+                            >
+                              ×
+                            </button>
+                          )}
+                        </Badge>
+                      ))}
+                    </div>
+                    <div className="mt-2.5 flex max-w-sm gap-2">
+                      <Input
+                        type="text"
+                        value={newLanguage}
+                        onChange={(e) => setNewLanguage(e.target.value)}
+                        placeholder="e.g., Hindi, Kannada"
+                      />
+                      <Button type="button" variant="outline" size="sm" onClick={handleAddLanguage}>
+                        Add
+                      </Button>
+                    </div>
+                  </div>
+
+                  <Separator />
+
+                  <div>
+                    <div className="text-sm font-medium text-foreground">
+                      Expertise &amp; Areas of Treatment
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {expertise.length === 0 ? (
+                        <span className="text-xs text-muted-foreground">
+                          No treatment areas added yet.
+                        </span>
+                      ) : (
+                        expertise.map((area) => (
+                          <Badge key={area} variant="teal" className="gap-1.5 py-1">
+                            <span>{area}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpertise((prev) => prev.filter((a) => a !== area))
+                              }
+                              className="text-primary hover:text-destructive"
+                            >
+                              ×
+                            </button>
+                          </Badge>
+                        ))
+                      )}
+                    </div>
+                    <div className="mt-2.5 flex max-w-md gap-2">
+                      <Input
+                        type="text"
+                        value={newExpertise}
+                        onChange={(e) => setNewExpertise(e.target.value)}
+                        placeholder="e.g., Hypertension Management, ECG Evaluation"
+                      />
+                      <Button type="button" variant="outline" size="sm" onClick={handleAddExpertise}>
+                        Add
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <Button type="submit" disabled={isSavingCore}>
+                      {isSavingCore ? 'Saving...' : 'Save Core Profile'}
+                    </Button>
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Medical Specializations</CardTitle>
+                <CardDescription>
+                  Select your primary specialty and optional secondary disciplines.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handleSaveSpecializations} className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <FormField label="Primary Specialization" htmlFor="doc-primary-spec" required>
+                      <Select
+                        value={primarySpecId || UNSET_VALUE}
+                        onValueChange={(val) => setPrimarySpecId(val === UNSET_VALUE ? '' : val)}
                       >
-                        {area}
-                        <button
+                        <SelectTrigger id="doc-primary-spec">
+                          <SelectValue placeholder="Select primary specialization" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={UNSET_VALUE}>Select primary specialization</SelectItem>
+                          {catalog.specializations.map((spec) => (
+                            <SelectItem key={spec.id} value={spec.id}>
+                              {spec.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </FormField>
+
+                    <div>
+                      <div className="text-sm font-medium text-foreground">
+                        Additional Specializations
+                      </div>
+                      <div className="mt-2.5 grid grid-cols-2 gap-2.5">
+                        {catalog.specializations
+                          .filter((spec) => spec.id !== primarySpecId)
+                          .map((spec) => {
+                            const checked = secondarySpecIds.includes(spec.id);
+                            return (
+                              <label
+                                key={spec.id}
+                                className="inline-flex cursor-pointer items-center gap-2 text-xs text-foreground"
+                              >
+                                <Checkbox
+                                  checked={checked}
+                                  onCheckedChange={(isChecked) => {
+                                    if (isChecked === true) {
+                                      setSecondarySpecIds((prev) => [...prev, spec.id]);
+                                    } else {
+                                      setSecondarySpecIds((prev) =>
+                                        prev.filter((id) => id !== spec.id),
+                                      );
+                                    }
+                                  }}
+                                />
+                                <span>{spec.name}</span>
+                              </label>
+                            );
+                          })}
+                      </div>
+                    </div>
+                  </div>
+                  <Button type="submit" disabled={isSavingSpecs}>
+                    {isSavingSpecs ? 'Updating...' : 'Save Specializations'}
+                  </Button>
+                </form>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Qualifications &amp; Degrees</CardTitle>
+                <CardDescription>
+                  Verified academic degrees displayed on your public profile.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handleAddQualification} className="grid gap-3 sm:grid-cols-4">
+                  <Input
+                    type="text"
+                    required
+                    value={degree}
+                    onChange={(e) => setDegree(e.target.value)}
+                    placeholder="Degree (e.g., MBBS, MD)"
+                  />
+                  <Input
+                    type="text"
+                    required
+                    value={institution}
+                    onChange={(e) => setInstitution(e.target.value)}
+                    placeholder="Institution (e.g., AIIMS)"
+                    className="sm:col-span-2"
+                  />
+                  <div className="flex gap-2">
+                    <Input
+                      type="number"
+                      min={1950}
+                      max={2100}
+                      value={yearCompleted}
+                      onChange={(e) => setYearCompleted(e.target.value)}
+                      placeholder="Year"
+                      className="w-24"
+                    />
+                    <Button type="submit" size="sm" disabled={isAddingQual}>
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>Add</span>
+                    </Button>
+                  </div>
+                </form>
+
+                <div className="mt-4 space-y-2">
+                  {!profile || profile.qualifications.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No qualifications added yet.</p>
+                  ) : (
+                    profile.qualifications.map((q) => (
+                      <div
+                        key={q.id}
+                        className="flex items-center justify-between rounded-xl border border-border px-4 py-3 text-sm"
+                      >
+                        <div>
+                          <span className="font-semibold text-navy">{q.degree}</span>
+                          <span className="text-muted-foreground">
+                            {' '}
+                            — {q.institution}
+                            {q.yearCompleted ? ` (${q.yearCompleted})` : ''}
+                          </span>
+                        </div>
+                        <Button
                           type="button"
-                          onClick={() => setExpertise((prev) => prev.filter((a) => a !== area))}
-                          className="text-teal-700 hover:text-rose-600"
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                          onClick={() => void handleDeleteQualification(q.id)}
+                          aria-label={`Remove ${q.degree}`}
                         >
-                          ×
-                        </button>
-                      </span>
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
                     ))
                   )}
                 </div>
-                <div className="mt-2 flex max-w-md gap-2">
-                  <input
-                    type="text"
-                    value={newExpertise}
-                    onChange={(e) => setNewExpertise(e.target.value)}
-                    placeholder="e.g., Hypertension Management, ECG Evaluation"
-                    className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddExpertise}
-                    className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    Add
-                  </button>
-                </div>
-              </div>
+              </CardContent>
+            </Card>
 
-              <div className="mt-6">
-                <button
-                  type="submit"
-                  disabled={isSavingCore}
-                  className="rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-                >
-                  {isSavingCore ? 'Saving...' : 'Save Core Profile'}
-                </button>
-              </div>
-            </form>
+            <Card>
+              <CardHeader>
+                <CardTitle>Services Offered</CardTitle>
+                <CardDescription>
+                  Create consultation packages with optional fee and duration overrides.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <form onSubmit={handleAddService} className="grid gap-3 sm:grid-cols-2">
+                  <FormField label="Standard Service Template (Optional)" htmlFor="svc-template">
+                    <Select
+                      value={catalogServiceId || UNSET_VALUE}
+                      onValueChange={(val) => {
+                        const selectedId = val === UNSET_VALUE ? '' : val;
+                        setCatalogServiceId(selectedId);
+                        const found = catalog.services.find((s) => s.id === selectedId);
+                        if (found && !serviceName) {
+                          setServiceName(found.name);
+                          setServiceDescription(found.description ?? '');
+                        }
+                      }}
+                    >
+                      <SelectTrigger id="svc-template">
+                        <SelectValue placeholder="Custom service" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={UNSET_VALUE}>Custom service</SelectItem>
+                        {catalog.services.map((svc) => (
+                          <SelectItem key={svc.id} value={svc.id}>
+                            {svc.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </FormField>
 
-            {/* 2. Specializations */}
-            <form
-              onSubmit={handleSaveSpecializations}
-              className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm"
-            >
-              <h2 className="text-lg font-semibold text-slate-900">Medical Specializations</h2>
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">
-                    Primary Specialization
-                  </label>
-                  <select
-                    required
-                    value={primarySpecId}
-                    onChange={(e) => setPrimarySpecId(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  >
-                    <option value="">Select primary specialization</option>
-                    {catalog.specializations.map((spec) => (
-                      <option key={spec.id} value={spec.id}>
-                        {spec.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">
-                    Additional Specializations
-                  </label>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    {catalog.specializations
-                      .filter((spec) => spec.id !== primarySpecId)
-                      .map((spec) => {
-                        const checked = secondarySpecIds.includes(spec.id);
-                        return (
-                          <label key={spec.id} className="inline-flex items-center gap-2 text-xs text-slate-700">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  setSecondarySpecIds((prev) => [...prev, spec.id]);
-                                } else {
-                                  setSecondarySpecIds((prev) => prev.filter((id) => id !== spec.id));
-                                }
-                              }}
-                              className="h-3.5 w-3.5 rounded border-slate-300 text-teal-700"
-                            />
-                            {spec.name}
-                          </label>
-                        );
-                      })}
+                  <FormField label="Service Name" htmlFor="svc-name" required>
+                    <Input
+                      id="svc-name"
+                      type="text"
+                      required
+                      value={serviceName}
+                      onChange={(e) => setServiceName(e.target.value)}
+                      placeholder="e.g., Cardiac Health Checkup"
+                    />
+                  </FormField>
+
+                  <FormField label="Duration Override (Mins, Optional)" htmlFor="svc-duration">
+                    <Input
+                      id="svc-duration"
+                      type="number"
+                      min={5}
+                      max={180}
+                      value={serviceDuration}
+                      onChange={(e) => setServiceDuration(e.target.value)}
+                      placeholder="Uses default if blank"
+                    />
+                  </FormField>
+
+                  <FormField label="Fee Override (INR, Optional)" htmlFor="svc-fee">
+                    <Input
+                      id="svc-fee"
+                      type="number"
+                      min={0}
+                      value={serviceFeeRupees}
+                      onChange={(e) => setServiceFeeRupees(e.target.value)}
+                      placeholder="Uses base fee if blank"
+                    />
+                  </FormField>
+
+                  <FormField label="Description" htmlFor="svc-desc" className="sm:col-span-2">
+                    <Input
+                      id="svc-desc"
+                      type="text"
+                      value={serviceDescription}
+                      onChange={(e) => setServiceDescription(e.target.value)}
+                      placeholder="Brief description of what is included"
+                    />
+                  </FormField>
+
+                  <div className="sm:col-span-2">
+                    <Button type="submit" size="sm" disabled={isAddingService}>
+                      <Plus className="h-3.5 w-3.5" />
+                      <span>{isAddingService ? 'Adding...' : 'Add Service'}</span>
+                    </Button>
                   </div>
-                </div>
-              </div>
-              <div className="mt-4">
-                <button
-                  type="submit"
-                  disabled={isSavingSpecs}
-                  className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-                >
-                  {isSavingSpecs ? 'Updating...' : 'Save Specializations'}
-                </button>
-              </div>
-            </form>
+                </form>
 
-            {/* 3. Qualifications & Degrees */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-slate-900">Qualifications &amp; Degrees</h2>
-              <form onSubmit={handleAddQualification} className="mt-4 grid gap-3 sm:grid-cols-4">
-                <input
-                  type="text"
-                  required
-                  value={degree}
-                  onChange={(e) => setDegree(e.target.value)}
-                  placeholder="Degree (e.g., MBBS, MD)"
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
-                <input
-                  type="text"
-                  required
-                  value={institution}
-                  onChange={(e) => setInstitution(e.target.value)}
-                  placeholder="Institution (e.g., AIIMS)"
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm sm:col-span-2"
-                />
-                <div className="flex gap-2">
-                  <input
-                    type="number"
-                    min={1950}
-                    max={2100}
-                    value={yearCompleted}
-                    onChange={(e) => setYearCompleted(e.target.value)}
-                    placeholder="Year"
-                    className="w-24 rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                  <button
-                    type="submit"
-                    disabled={isAddingQual}
-                    className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-3 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Add
-                  </button>
-                </div>
-              </form>
+                <Separator className="my-5" />
 
-              <div className="mt-4 space-y-2">
-                {!profile || profile.qualifications.length === 0 ? (
-                  <p className="text-sm text-slate-500">No qualifications added yet.</p>
-                ) : (
-                  profile.qualifications.map((q) => (
-                    <div
-                      key={q.id}
-                      className="flex items-center justify-between rounded-xl border border-slate-200 px-4 py-3 text-sm"
-                    >
-                      <div>
-                        <span className="font-semibold text-slate-900">{q.degree}</span>
-                        <span className="text-slate-600">
-                          {' '}
-                          — {q.institution}
-                          {q.yearCompleted ? ` (${q.yearCompleted})` : ''}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteQualification(q.id)}
-                        className="text-slate-400 hover:text-rose-600"
-                        aria-label={`Remove ${q.degree}`}
+                <div className="space-y-2">
+                  {!profile || profile.services.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No services added yet.</p>
+                  ) : (
+                    profile.services.map((svc) => (
+                      <div
+                        key={svc.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border px-4 py-3 text-sm"
                       >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </section>
-
-            {/* 4. Services Offered */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <h2 className="text-lg font-semibold text-slate-900">Services Offered</h2>
-              <form onSubmit={handleAddService} className="mt-4 grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">
-                    Standard Service Template (Optional)
-                  </label>
-                  <select
-                    value={catalogServiceId}
-                    onChange={(e) => {
-                      const selectedId = e.target.value;
-                      setCatalogServiceId(selectedId);
-                      const found = catalog.services.find((s) => s.id === selectedId);
-                      if (found && !serviceName) {
-                        setServiceName(found.name);
-                        setServiceDescription(found.description ?? '');
-                      }
-                    }}
-                    className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                  >
-                    <option value="">Custom service</option>
-                    {catalog.services.map((svc) => (
-                      <option key={svc.id} value={svc.id}>
-                        {svc.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">Service Name</label>
-                  <input
-                    type="text"
-                    required
-                    value={serviceName}
-                    onChange={(e) => setServiceName(e.target.value)}
-                    placeholder="e.g., Cardiac Health Checkup"
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">
-                    Duration Override (Mins, Optional)
-                  </label>
-                  <input
-                    type="number"
-                    min={5}
-                    max={180}
-                    value={serviceDuration}
-                    onChange={(e) => setServiceDuration(e.target.value)}
-                    placeholder="Uses default if blank"
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-600">
-                    Fee Override (INR, Optional)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={serviceFeeRupees}
-                    onChange={(e) => setServiceFeeRupees(e.target.value)}
-                    placeholder="Uses base fee if blank"
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-600">Description</label>
-                  <input
-                    type="text"
-                    value={serviceDescription}
-                    onChange={(e) => setServiceDescription(e.target.value)}
-                    placeholder="Brief description of what is included"
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <button
-                    type="submit"
-                    disabled={isAddingService}
-                    className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-4 py-2 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    {isAddingService ? 'Adding...' : 'Add Service'}
-                  </button>
-                </div>
-              </form>
-
-              <div className="mt-5 space-y-2">
-                {!profile || profile.services.length === 0 ? (
-                  <p className="text-sm text-slate-500">No services added yet.</p>
-                ) : (
-                  profile.services.map((svc) => (
-                    <div
-                      key={svc.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-slate-900">{svc.name}</span>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                              svc.isActive
-                                ? 'bg-teal-50 text-teal-800'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {svc.isActive ? 'Active' : 'Hidden'}
-                          </span>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-navy">{svc.name}</span>
+                            <Badge variant={svc.isActive ? 'teal' : 'neutral'}>
+                              {svc.isActive ? 'Active' : 'Hidden'}
+                            </Badge>
+                          </div>
+                          {svc.description && (
+                            <p className="mt-0.5 text-xs text-muted-foreground">
+                              {svc.description}
+                            </p>
+                          )}
                         </div>
-                        {svc.description && (
-                          <p className="text-xs text-slate-600">{svc.description}</p>
-                        )}
+                        <div className="flex items-center gap-2.5">
+                          <span className="font-semibold tabular-nums text-navy">
+                            {formatCurrencyFromPaise(
+                              svc.feePaise ?? profile.consultationFeePaise,
+                            )}
+                          </span>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 px-2.5 text-xs"
+                            onClick={() => void handleToggleService(svc.id, svc.isActive)}
+                          >
+                            {svc.isActive ? 'Disable' : 'Enable'}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                            onClick={() => void handleDeleteService(svc.id)}
+                            aria-label={`Remove ${svc.name}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-3">
-                        <span className="font-semibold text-slate-800">
-                          {formatCurrencyFromPaise(svc.feePaise ?? profile.consultationFeePaise)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => void handleToggleService(svc.id, svc.isActive)}
-                          className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                        >
-                          {svc.isActive ? 'Disable' : 'Enable'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteService(svc.id)}
-                          className="text-slate-400 hover:text-rose-600"
-                          aria-label={`Remove ${svc.name}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </section>
+                    ))
+                  )}
+                </div>
+              </CardContent>
+            </Card>
           </div>
         )}
       </PortalShell>

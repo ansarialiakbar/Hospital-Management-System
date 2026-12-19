@@ -1,11 +1,28 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { AlertTriangle, Calendar } from 'lucide-react';
 import type {
   AppointmentAuditDetail,
   AvailableRescheduleSession,
   DoctorAppointmentItem,
 } from '@hms/shared';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { StatusBadge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
 import { ApiClientError } from '@/lib/api-client';
 import {
   formatAppointmentDate,
@@ -13,6 +30,7 @@ import {
   formatCurrencyFromPaise,
   getRefundStatusMeta,
 } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { doctorService } from '@/services/doctor.service';
 
 interface DoctorCancelModalProps {
@@ -51,40 +69,39 @@ export function DoctorCancelAppointmentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-        <h2 className="text-lg font-bold text-slate-900">Cancel Patient Appointment</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          {appointment.patient.fullName} ({appointment.bookingReference}) ·{' '}
-          {formatAppointmentDate(appointment.scheduledStartUtc, timezone)} (
-          {formatAppointmentTimeRange(
-            appointment.scheduledStartUtc,
-            appointment.scheduledEndUtc,
-            timezone,
-          )}
-          )
-        </p>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Cancel Patient Appointment</DialogTitle>
+          <DialogDescription>
+            {appointment.patient.fullName} ({appointment.bookingReference}) ·{' '}
+            {formatAppointmentDate(appointment.scheduledStartUtc, timezone)} (
+            {formatAppointmentTimeRange(
+              appointment.scheduledStartUtc,
+              appointment.scheduledEndUtc,
+              timezone,
+            )}
+            )
+          </DialogDescription>
+        </DialogHeader>
 
-        <div className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
-          Doctor cancellation automatically initiates a 100% refund for any captured consultation
-          payment and notifies the patient immediately.
-        </div>
+        <Alert variant="warning" className="py-2.5 text-xs">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription className="text-xs">
+            Doctor cancellation automatically initiates a 100% refund for any captured consultation
+            payment and notifies the patient immediately.
+          </AlertDescription>
+        </Alert>
 
         {error && (
-          <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-            {error}
-          </div>
+          <Alert variant="destructive" className="py-2.5 text-xs">
+            <AlertDescription className="text-xs">{error}</AlertDescription>
+          </Alert>
         )}
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <div>
-            <label
-              htmlFor="doctor-cancel-reason"
-              className="block text-sm font-medium text-slate-700"
-            >
-              Cancellation Reason
-            </label>
-            <textarea
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <FormField label="Cancellation Reason" htmlFor="doctor-cancel-reason" required>
+            <Textarea
               id="doctor-cancel-reason"
               rows={3}
               required
@@ -92,29 +109,20 @@ export function DoctorCancelAppointmentModal({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Emergency procedure, clinic holiday, physician unavailable, etc."
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
-          </div>
+          </FormField>
 
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
               Back
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
-            >
+            </Button>
+            <Button type="submit" variant="destructive" disabled={isSubmitting}>
               {isSubmitting ? 'Cancelling...' : 'Confirm Doctor Cancellation'}
-            </button>
-          </div>
+            </Button>
+          </DialogFooter>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -181,47 +189,64 @@ export function DoctorRescheduleAppointmentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4">
-      <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
-        <h2 className="text-lg font-bold text-slate-900">Reschedule Patient Appointment</h2>
-        <p className="mt-1 text-sm text-slate-600">
-          Move {appointment.patient.fullName} ({appointment.bookingReference}) to another clinic
-          session. Patient payment stays valid and a new queue token is assigned if the date changes.
-        </p>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Reschedule Patient Appointment</DialogTitle>
+          <DialogDescription>
+            Move {appointment.patient.fullName} ({appointment.bookingReference}) to another clinic
+            session. Patient payment stays valid and a new queue token is assigned if the date
+            changes.
+          </DialogDescription>
+        </DialogHeader>
 
         {error && (
-          <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-            {error}
-          </div>
+          <Alert variant="destructive" className="py-2.5 text-xs">
+            <AlertDescription className="text-xs">{error}</AlertDescription>
+          </Alert>
         )}
 
         {isLoading ? (
-          <div className="mt-4 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
-            Loading your open clinic sessions...
+          <div className="space-y-2 py-2">
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
           </div>
         ) : sessions.length === 0 ? (
-          <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-            No upcoming clinic sessions are currently open. Add clinic hours under Availability first.
-          </div>
+          <>
+            <div className="rounded-xl border border-border bg-muted/50 p-4 text-sm text-muted-foreground">
+              No upcoming clinic sessions are currently open. Add clinic hours under Availability
+              first.
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={onClose}>
+                Close
+              </Button>
+            </DialogFooter>
+          </>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4">
             <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
               {sessions.map((s) => {
                 const key = `${s.availabilityId}::${s.date}`;
+                const checked = selectedKey === key;
                 return (
                   <label
                     key={key}
-                    className={`flex cursor-pointer items-center justify-between rounded-xl border px-4 py-3 text-sm ${
-                      selectedKey === key
-                        ? 'border-teal-600 bg-teal-50/70'
-                        : 'border-slate-200 hover:bg-slate-50'
-                    }`}
+                    className={cn(
+                      'flex cursor-pointer items-center justify-between rounded-xl border px-4 py-3 text-sm transition-colors',
+                      checked
+                        ? 'border-primary bg-accent/60'
+                        : 'border-border bg-card hover:bg-muted/50',
+                    )}
                   >
                     <div>
-                      <div className="font-medium text-slate-900">
-                        {formatAppointmentDate(s.startTimeUtc, timezone)} · {s.label}
+                      <div className="flex items-center gap-1.5 font-medium text-navy">
+                        <Calendar className="h-3.5 w-3.5 text-primary" />
+                        <span>
+                          {formatAppointmentDate(s.startTimeUtc, timezone)} · {s.label}
+                        </span>
                       </div>
-                      <div className="text-xs text-slate-600">
+                      <div className="mt-0.5 text-xs text-muted-foreground">
                         {formatAppointmentTimeRange(s.startTimeUtc, s.endTimeUtc, timezone)}
                       </div>
                     </div>
@@ -229,60 +254,37 @@ export function DoctorRescheduleAppointmentModal({
                       type="radio"
                       name="doctorNewSessionKey"
                       value={key}
-                      checked={selectedKey === key}
+                      checked={checked}
                       onChange={() => setSelectedKey(key)}
-                      className="h-4 w-4 text-teal-700"
+                      className="h-4 w-4 accent-teal-600"
                     />
                   </label>
                 );
               })}
             </div>
 
-            <div>
-              <label className="block text-sm font-medium text-slate-700">
-                Note for Patient (Optional)
-              </label>
-              <input
+            <FormField label="Note for Patient (Optional)" htmlFor="doctor-reschedule-note">
+              <Input
+                id="doctor-reschedule-note"
                 type="text"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="OPD timing adjustment, doctor schedule update..."
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
-            </div>
+            </FormField>
 
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={onClose}>
                 Close
-              </button>
-              <button
-                type="submit"
-                disabled={isSubmitting || !selectedKey}
-                className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-              >
+              </Button>
+              <Button type="submit" disabled={isSubmitting || !selectedKey}>
                 {isSubmitting ? 'Rescheduling...' : 'Confirm Reschedule'}
-              </button>
-            </div>
+              </Button>
+            </DialogFooter>
           </form>
         )}
-
-        {sessions.length === 0 && !isLoading && (
-          <div className="mt-4 flex justify-end">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Close
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -307,35 +309,33 @@ export function DoctorAuditHistoryModal({ appointmentId, onClose }: DoctorAuditH
   }, [appointmentId]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4">
-      <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
-        <div className="flex items-start justify-between border-b border-slate-200 pb-3">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">Appointment Audit Trail</h2>
-            {audit && <p className="font-mono text-xs text-slate-500">{audit.bookingReference}</p>}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-sm font-medium text-slate-500 hover:text-slate-800"
-          >
-            Close
-          </button>
-        </div>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Appointment Audit Trail</DialogTitle>
+          <DialogDescription className="font-mono text-xs">
+            {audit?.bookingReference ?? 'Loading booking status log...'}
+          </DialogDescription>
+        </DialogHeader>
+
+        <Separator />
 
         {error && (
-          <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-            {error}
-          </div>
+          <Alert variant="destructive" className="py-2.5 text-xs">
+            <AlertDescription className="text-xs">{error}</AlertDescription>
+          </Alert>
         )}
 
         {isLoading ? (
-          <div className="mt-4 text-sm text-slate-600">Loading status history...</div>
+          <div className="space-y-2 py-2">
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+          </div>
         ) : audit ? (
-          <div className="mt-4 max-h-96 space-y-5 overflow-y-auto pr-1">
+          <div className="max-h-96 space-y-5 overflow-y-auto pr-1">
             {audit.refunds.length > 0 && (
               <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                   Refunds
                 </h3>
                 <ul className="mt-2 space-y-2">
@@ -344,20 +344,21 @@ export function DoctorAuditHistoryModal({ appointmentId, onClose }: DoctorAuditH
                     return (
                       <li
                         key={refund.id}
-                        className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs"
+                        className="rounded-xl border border-border bg-muted/40 p-3 text-xs"
                       >
                         <div className="flex items-center justify-between">
-                          <span className={`rounded-full px-2 py-0.5 font-semibold ${meta.badgeClass}`}>
-                            {meta.label}
-                          </span>
-                          <span className="font-bold text-slate-900">
+                          <StatusBadge meta={meta} />
+                          <span className="font-bold tabular-nums text-navy">
                             {formatCurrencyFromPaise(refund.amountPaise)}
                           </span>
                         </div>
-                        <div className="mt-1 text-slate-600">
-                          Ref: <span className="font-mono">{refund.razorpayRefundId ?? refund.id.slice(0, 8)}</span>
+                        <div className="mt-1.5 text-muted-foreground">
+                          Ref:{' '}
+                          <span className="font-mono text-foreground">
+                            {refund.razorpayRefundId ?? refund.id.slice(0, 8)}
+                          </span>
                         </div>
-                        <div className="text-slate-600">{refund.reason}</div>
+                        <div className="text-muted-foreground">{refund.reason}</div>
                       </li>
                     );
                   })}
@@ -366,30 +367,34 @@ export function DoctorAuditHistoryModal({ appointmentId, onClose }: DoctorAuditH
             )}
 
             <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Status Transitions
               </h3>
               {audit.history.length === 0 ? (
-                <p className="mt-2 text-sm text-slate-500">No history entries recorded.</p>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  No history entries recorded.
+                </p>
               ) : (
                 <ol className="mt-2 space-y-3">
                   {audit.history.map((entry) => (
                     <li
                       key={entry.id}
-                      className="flex items-start justify-between gap-4 border-l-2 border-teal-200 pl-3 text-xs"
+                      className="flex items-start justify-between gap-4 border-l-2 border-primary/40 pl-3 text-xs"
                     >
                       <div>
-                        <div className="font-semibold text-slate-900">
-                          {entry.fromStatus ? `${entry.fromStatus} -> ${entry.toStatus}` : entry.toStatus}
+                        <div className="font-semibold text-navy">
+                          {entry.fromStatus
+                            ? `${entry.fromStatus} -> ${entry.toStatus}`
+                            : entry.toStatus}
                         </div>
                         {entry.changedByName && (
-                          <div className="text-slate-500">
+                          <div className="text-muted-foreground">
                             By: {entry.changedByName} ({entry.changedByRole})
                           </div>
                         )}
-                        {entry.reason && <div className="text-slate-700">{entry.reason}</div>}
+                        {entry.reason && <div className="text-foreground">{entry.reason}</div>}
                       </div>
-                      <time className="shrink-0 text-[11px] text-slate-500">
+                      <time className="shrink-0 text-[11px] text-muted-foreground">
                         {new Date(entry.createdAt).toLocaleString()}
                       </time>
                     </li>
@@ -399,7 +404,13 @@ export function DoctorAuditHistoryModal({ appointmentId, onClose }: DoctorAuditH
             </div>
           </div>
         ) : null}
-      </div>
-    </div>
+
+        <DialogFooter>
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            Close
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
