@@ -3,7 +3,9 @@ import { z } from 'zod';
 import {
   doctorAppointmentsQuerySchema,
   type CreateDoctorServiceInput,
+  type DoctorCancelAppointmentInput,
   type DoctorQualificationInput,
+  type DoctorRescheduleAppointmentInput,
   type DoctorSpecializationsSyncInput,
   type UpdateDoctorProfileSetupInput,
   type UpdateDoctorServiceInput,
@@ -111,6 +113,50 @@ export class DoctorsController {
     }
     const list = await doctorsService.listAppointments(req.authUser.id, parsed.data);
     sendSuccess(res, list);
+  }
+
+  async getAppointmentHistory(req: Request, res: Response): Promise<void> {
+    if (!req.authUser) throw new UnauthorizedError();
+    const parsedId = uuidSchema.safeParse(req.params.appointmentId);
+    if (!parsedId.success) throw new BadRequestError('Invalid appointment ID', 'INVALID_ID');
+
+    const detail = await doctorsService.getAppointmentAudit(req.authUser.id, parsedId.data);
+    sendSuccess(res, detail);
+  }
+
+  async getRescheduleSessions(req: Request, res: Response): Promise<void> {
+    if (!req.authUser) throw new UnauthorizedError();
+    const parsedId = uuidSchema.safeParse(req.params.appointmentId);
+    if (!parsedId.success) throw new BadRequestError('Invalid appointment ID', 'INVALID_ID');
+
+    const sessions = await doctorsService.getRescheduleSessions(req.authUser.id, parsedId.data);
+    sendSuccess(res, sessions);
+  }
+
+  async cancelAppointment(req: Request, res: Response): Promise<void> {
+    if (!req.authUser) throw new UnauthorizedError();
+    const parsedId = uuidSchema.safeParse(req.params.appointmentId);
+    if (!parsedId.success) throw new BadRequestError('Invalid appointment ID', 'INVALID_ID');
+
+    const result = await doctorsService.cancelAppointment(
+      req.authUser.id,
+      parsedId.data,
+      req.body as DoctorCancelAppointmentInput,
+    );
+    sendSuccess(res, result);
+  }
+
+  async rescheduleAppointment(req: Request, res: Response): Promise<void> {
+    if (!req.authUser) throw new UnauthorizedError();
+    const parsedId = uuidSchema.safeParse(req.params.appointmentId);
+    if (!parsedId.success) throw new BadRequestError('Invalid appointment ID', 'INVALID_ID');
+
+    const updated = await doctorsService.rescheduleAppointment(
+      req.authUser.id,
+      parsedId.data,
+      req.body as DoctorRescheduleAppointmentInput,
+    );
+    sendSuccess(res, updated);
   }
 }
 

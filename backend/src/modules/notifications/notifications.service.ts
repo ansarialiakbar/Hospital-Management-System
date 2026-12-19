@@ -315,6 +315,146 @@ export class NotificationsService {
       );
     }
   }
+
+  async notifyPatientDoctorCancelled(
+    appointmentId: string,
+    cancellationReason: string,
+    refundAmountPaise: number,
+  ): Promise<void> {
+    try {
+      const ctx = await notificationsRepository.findAppointmentNotificationContext(appointmentId);
+      if (!ctx) return;
+
+      const whenLabel = this.buildAppointmentWhenLabel(ctx);
+      const clinicLabel = this.buildClinicAddressLabel(ctx);
+      const refundNote =
+        refundAmountPaise > 0
+          ? `A full refund of ${formatInrFromPaise(refundAmountPaise)} has been initiated to your original payment method.`
+          : 'No payment charge applies.';
+
+      const ids = await notificationsRepository.enqueueMultiChannelNotifications({
+        userId: ctx.patientUserId,
+        email: ctx.patientEmail,
+        phone: ctx.patientPhone,
+        appointmentId: ctx.appointmentId,
+        eventType: 'APPOINTMENT_CANCELLED',
+        subject: `Appointment Cancelled by Clinic (${ctx.bookingReference}) · ${ctx.doctorName}`,
+        body: [
+          `Hello ${ctx.patientName},`,
+          `Your appointment (${ctx.bookingReference}) with ${ctx.doctorName} on ${whenLabel} at ${clinicLabel} has been cancelled by the clinic.`,
+          `Reason: ${cancellationReason}`,
+          refundNote,
+        ].join('\n'),
+        shortText: `HMS Update: ${ctx.bookingReference} with ${ctx.doctorName} on ${whenLabel} was cancelled. ${refundNote}`,
+        payload: {
+          bookingReference: ctx.bookingReference,
+          cancelledBy: 'DOCTOR',
+          reason: cancellationReason,
+          refundAmountPaise,
+        },
+      });
+      await dispatchIdsSafely(ids);
+    } catch (err) {
+      logger.error(
+        { err, appointmentId },
+        'Non-fatal error dispatching patient notification for doctor cancellation',
+      );
+    }
+  }
+
+  async notifyPatientDoctorRescheduled(
+    appointmentId: string,
+    previousStartUtc: Date,
+    newStartUtc: Date,
+    reason?: string,
+    newQueueNumber?: number | null,
+  ): Promise<void> {
+    try {
+      const ctx = await notificationsRepository.findAppointmentNotificationContext(appointmentId);
+      if (!ctx) return;
+
+      const prevFmt = formatInClinicTimezone(previousStartUtc, ctx.timezone);
+      const nextFmt = formatInClinicTimezone(newStartUtc, ctx.timezone);
+      const clinicLabel = this.buildClinicAddressLabel(ctx);
+
+      const ids = await notificationsRepository.enqueueMultiChannelNotifications({
+        userId: ctx.patientUserId,
+        email: ctx.patientEmail,
+        phone: ctx.patientPhone,
+        appointmentId: ctx.appointmentId,
+        eventType: 'APPOINTMENT_RESCHEDULED',
+        subject: `Appointment Rescheduled by Clinic (${ctx.bookingReference}) · ${ctx.doctorName}`,
+        body: [
+          `Hello ${ctx.patientName},`,
+          `Your appointment (${ctx.bookingReference}) with ${ctx.doctorName} at ${clinicLabel} has been rescheduled.`,
+          `Previous: ${prevFmt.dateLabel}, ${prevFmt.timeLabel} (${ctx.timezone})`,
+          `New Session: ${nextFmt.dateLabel}, ${nextFmt.timeLabel} (${ctx.timezone})`,
+          newQueueNumber ? `Updated Token Number: #${newQueueNumber}` : null,
+          reason ? `Clinic Note: ${reason}` : null,
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        shortText: `HMS Rescheduled: ${ctx.bookingReference} moved to ${nextFmt.dateLabel}, ${nextFmt.timeLabel}${newQueueNumber ? ` (Token #${newQueueNumber})` : ''}.`,
+        payload: {
+          bookingReference: ctx.bookingReference,
+          rescheduledBy: 'DOCTOR',
+          previousStartUtc: previousStartUtc.toISOString(),
+          newStartUtc: newStartUtc.toISOString(),
+          newQueueNumber: newQueueNumber ?? null,
+          reason: reason ?? null,
+        },
+      });
+      await dispatchIdsSafely(ids);
+    } catch (err) {
+      logger.error(
+        { err, appointmentId },
+        'Non-fatal error dispatching patient notification for doctor reschedule',
+      );
+    }
+  }
+
+  async notifyRefundProcessed(params: {
+    appointmentId: string;
+    refundAmountPaise: number;
+    razorpayRefundId: string | null;
+  }): Promise<void> {
+    try {
+      const ctx = await notificationsRepository.findAppointmentNotificationContext(
+        params.appointmentId,
+      );
+      if (!ctx) return;
+
+      const amountLabel = formatInrFromPaise(params.refundAmountPaise);
+      const ids = await notificationsRepository.enqueueMultiChannelNotifications({
+        userId: ctx.patientUserId,
+        email: ctx.patientEmail,
+        phone: ctx.patientPhone,
+        appointmentId: ctx.appointmentId,
+        eventType: 'REFUND_PROCESSED',
+        subject: `Refund Processed (${ctx.bookingReference}) · ${amountLabel}`,
+        body: [
+          `Hello ${ctx.patientName},`,
+          `Your refund of ${amountLabel} for appointment ${ctx.bookingReference} with ${ctx.doctorName} has been processed.`,
+          params.razorpayRefundId ? `Razorpay Refund ID: ${params.razorpayRefundId}` : null,
+          `It typically reflects in your original payment account within 5-7 business days.`,
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        shortText: `HMS Refund Processed: ${amountLabel} for ${ctx.bookingReference}${params.razorpayRefundId ? ` (${params.razorpayRefundId})` : ''}.`,
+        payload: {
+          bookingReference: ctx.bookingReference,
+          refundAmountPaise: params.refundAmountPaise,
+          razorpayRefundId: params.razorpayRefundId,
+        },
+      });
+      await dispatchIdsSafely(ids);
+    } catch (err) {
+      logger.error(
+        { err, appointmentId: params.appointmentId },
+        'Non-fatal error dispatching refund processed notification',
+      );
+    }
+  }
 }
 
 export const notificationsService = new NotificationsService();

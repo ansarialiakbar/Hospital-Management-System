@@ -44,6 +44,16 @@ patientsRouter.get(
   asyncHandler((req, res) => patientsController.getRescheduleSessions(req, res)),
 );
 
+patientsRouter.get(
+  '/me/appointments/:appointmentId/cancellation-preview',
+  asyncHandler((req, res) => patientsController.getCancellationPreview(req, res)),
+);
+
+patientsRouter.get(
+  '/me/appointments/:appointmentId/history',
+  asyncHandler((req, res) => patientsController.getAppointmentHistory(req, res)),
+);
+
 patientsRouter.post(
   '/me/appointments/:appointmentId/cancel',
   validateBody(patientCancelAppointmentSchema),

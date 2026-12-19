@@ -60,3 +60,11 @@ paymentsRouter.post(
   validateBody(initiateRefundSchema),
   asyncHandler((req, res) => paymentsController.initiateRefund(req, res)),
 );
+
+paymentsRouter.post(
+  '/:paymentId/reconcile-refund',
+  authenticate,
+  requireRole('PATIENT', 'ADMIN'),
+  bookingRateLimiter,
+  asyncHandler((req, res) => paymentsController.reconcileRefund(req, res)),
+);

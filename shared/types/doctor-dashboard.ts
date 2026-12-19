@@ -1,4 +1,4 @@
-import type { AppointmentStatus } from './enums';
+import type { AppointmentStatus, PaymentStatus, RefundStatus } from './enums';
 import type { DoctorProfile } from './auth';
 
 export interface SpecializationItem {
@@ -66,7 +66,11 @@ export interface DoctorAppointmentItem {
   consultationFeePaise: number;
   reasonForVisit: string | null;
   cancellationReason: string | null;
+  cancelledAt?: string | null;
   serviceName: string | null;
+  paymentStatus?: PaymentStatus | null;
+  refundStatus?: RefundStatus | null;
+  refundAmountPaise?: number;
   patient: DoctorAppointmentPatientInfo;
 }
 

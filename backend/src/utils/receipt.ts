@@ -68,6 +68,20 @@ export function renderReceiptHtml(receipt: PatientReceiptData): string {
       <tr><th>Amount Paid</th><td class="total">${escapeHtml(formatInrFromPaise(receipt.amountPaise))}</td></tr>
     </table>
 
+    ${
+      receipt.refunds && receipt.refunds.length > 0
+        ? `<table>
+      <tr><th colspan="2">Refund History</th></tr>
+      ${receipt.refunds
+        .map(
+          (r) =>
+            `<tr><th>${escapeHtml(r.status)} (${escapeHtml(r.razorpayRefundId ?? r.id.slice(0, 8))})</th><td>${escapeHtml(formatInrFromPaise(r.amountPaise))} — ${escapeHtml(r.reason)}</td></tr>`,
+        )
+        .join('')}
+    </table>`
+        : ''
+    }
+
     <div class="footer">
       This is a system-generated receipt from HMS Health. Keep your booking reference for clinic check-in.
     </div>

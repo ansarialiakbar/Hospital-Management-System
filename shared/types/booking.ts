@@ -1,4 +1,5 @@
 import type { AppointmentStatus, PaymentStatus } from './enums';
+import type { RefundSummary } from './payment';
 
 export interface AppointmentStatusHistoryItem {
   id: string;
@@ -48,4 +49,5 @@ export interface BookingDetailResponse extends BookingReservationResponse {
     currency: string;
     razorpayOrderId: string;
   } | null;
+  refunds?: RefundSummary[];
 }

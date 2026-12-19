@@ -1,9 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
-import type { PatientAppointmentItem } from '@hms/shared';
+import React, { useEffect, useState } from 'react';
+import type { CancellationPolicyPreview, PatientAppointmentItem } from '@hms/shared';
 import { ApiClientError } from '@/lib/api-client';
-import { formatAppointmentDate, formatAppointmentTimeRange } from '@/lib/format';
+import {
+  formatAppointmentDate,
+  formatAppointmentTimeRange,
+  formatCurrencyFromPaise,
+} from '@/lib/format';
 import { patientService } from '@/services/patient.service';
 
 interface CancelAppointmentModalProps {
@@ -18,8 +22,34 @@ export function CancelAppointmentModal({
   onCancelled,
 }: CancelAppointmentModalProps) {
   const [reason, setReason] = useState('');
+  const [preview, setPreview] = useState<CancellationPolicyPreview | null>(null);
+  const [isLoadingPreview, setIsLoadingPreview] = useState(
+    typeof patientService.getCancellationPreview === 'function',
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof patientService.getCancellationPreview !== 'function') {
+      setIsLoadingPreview(false);
+      return;
+    }
+    let cancelled = false;
+    void patientService
+      .getCancellationPreview(appointment.id)
+      .then((res) => {
+        if (!cancelled) setPreview(res);
+      })
+      .catch(() => {
+        // Fallback to static policy summary if preview lookup fails
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoadingPreview(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [appointment.id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,7 +59,7 @@ export function CancelAppointmentModal({
       const res = await patientService.cancelAppointment(appointment.id, { reason });
       const msg =
         res.refundAmountPaise > 0
-          ? `Appointment cancelled. Refund of ₹${(res.refundAmountPaise / 100).toFixed(2)} initiated.`
+          ? `Appointment cancelled. Refund of ${formatCurrencyFromPaise(res.refundAmountPaise)} (${res.refundStatus === 'PROCESSED' ? 'processed' : 'initiated'}${res.razorpayRefundId ? ` · ${res.razorpayRefundId}` : ''}).`
           : 'Appointment cancelled successfully.';
       onCancelled(msg);
     } catch (err) {
@@ -54,9 +84,24 @@ export function CancelAppointmentModal({
           )
         </p>
 
-        <div className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
-          Refund Policy: 100% refund ≥ 24 hours before visit, 50% refund between 4–24 hours, and
-          no refund within 4 hours of the appointment.
+        <div className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">
+          {isLoadingPreview ? (
+            <span>Calculating your refund eligibility...</span>
+          ) : preview ? (
+            <div className="space-y-1">
+              <div className="font-semibold">
+                {preview.paidAmountPaise > 0
+                  ? `Eligible Refund: ${formatCurrencyFromPaise(preview.refundAmountPaise)} (${preview.refundPercentage}%)`
+                  : 'No payment refund applies'}
+              </div>
+              <p>{preview.policySummary}</p>
+            </div>
+          ) : (
+            <span>
+              Refund Policy: 100% refund ≥ 24 hours before visit, 50% refund between 4–24 hours,
+              and no refund within 4 hours of the appointment.
+            </span>
+          )}
         </div>
 
         {error && (

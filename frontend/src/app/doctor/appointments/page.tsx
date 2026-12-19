@@ -4,6 +4,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import type { DoctorAppointmentItem, PaginatedResponse } from '@hms/shared';
 import { AuthGuard } from '@/components/AuthGuard';
 import { PortalShell } from '@/components/PortalShell';
+import {
+  DoctorAuditHistoryModal,
+  DoctorCancelAppointmentModal,
+  DoctorRescheduleAppointmentModal,
+} from '@/components/doctor/DoctorAppointmentModals';
 import { useAuth } from '@/hooks/useAuth';
 import { ApiClientError } from '@/lib/api-client';
 import {
@@ -11,6 +16,7 @@ import {
   formatAppointmentTimeRange,
   formatCurrencyFromPaise,
   getAppointmentStatusMeta,
+  getRefundStatusMeta,
 } from '@/lib/format';
 import { doctorService } from '@/services/doctor.service';
 
@@ -23,6 +29,10 @@ export default function DoctorAppointmentsPage() {
   const [data, setData] = useState<PaginatedResponse<DoctorAppointmentItem> | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [banner, setBanner] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<DoctorAppointmentItem | null>(null);
+  const [rescheduleTarget, setRescheduleTarget] = useState<DoctorAppointmentItem | null>(null);
+  const [historyAppointmentId, setHistoryAppointmentId] = useState<string | null>(null);
 
   const timezone = session?.doctorProfile?.timezone ?? 'Asia/Kolkata';
 
@@ -71,6 +81,12 @@ export default function DoctorAppointmentsPage() {
           ))}
         </div>
 
+        {banner && (
+          <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+            {banner}
+          </div>
+        )}
+
         {error && (
           <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
@@ -100,11 +116,20 @@ export default function DoctorAppointmentsPage() {
                     <th className="px-4 py-3">Date &amp; Time</th>
                     <th className="px-4 py-3">Fee</th>
                     <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
                   {data.items.map((item) => {
                     const statusMeta = getAppointmentStatusMeta(item.status);
+                    const canDoctorReschedule =
+                      (item.status === 'CONFIRMED' || item.status === 'PENDING_PAYMENT') &&
+                      new Date(item.scheduledEndUtc).getTime() > Date.now();
+                    const canDoctorCancel =
+                      (item.status === 'CONFIRMED' ||
+                        item.status === 'PENDING_PAYMENT' ||
+                        item.status === 'ARRIVED') &&
+                      new Date(item.scheduledEndUtc).getTime() > Date.now();
                     return (
                       <tr key={item.id}>
                         <td className="px-4 py-3">
@@ -150,6 +175,52 @@ export default function DoctorAppointmentsPage() {
                           >
                             {statusMeta.label}
                           </span>
+                          {item.refundStatus && (
+                            <div className="mt-1">
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${getRefundStatusMeta(item.refundStatus).badgeClass}`}
+                              >
+                                {getRefundStatusMeta(item.refundStatus).label}
+                                {item.refundAmountPaise
+                                  ? ` · ${formatCurrencyFromPaise(item.refundAmountPaise)}`
+                                  : ''}
+                              </span>
+                            </div>
+                          )}
+                          {item.cancellationReason && (
+                            <div className="mt-1 max-w-[180px] truncate text-[11px] text-slate-500">
+                              {item.cancellationReason}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="inline-flex flex-wrap justify-end gap-1.5">
+                            {canDoctorReschedule && (
+                              <button
+                                type="button"
+                                onClick={() => setRescheduleTarget(item)}
+                                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                              >
+                                Reschedule
+                              </button>
+                            )}
+                            {canDoctorCancel && (
+                              <button
+                                type="button"
+                                onClick={() => setCancelTarget(item)}
+                                className="rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                              >
+                                Cancel
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setHistoryAppointmentId(item.id)}
+                              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                            >
+                              History
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -184,6 +255,38 @@ export default function DoctorAppointmentsPage() {
               </div>
             )}
           </div>
+        )}
+        {cancelTarget && (
+          <DoctorCancelAppointmentModal
+            appointment={cancelTarget}
+            timezone={timezone}
+            onClose={() => setCancelTarget(null)}
+            onCancelled={(msg) => {
+              setCancelTarget(null);
+              setBanner(msg);
+              void loadAppointments();
+            }}
+          />
+        )}
+
+        {rescheduleTarget && (
+          <DoctorRescheduleAppointmentModal
+            appointment={rescheduleTarget}
+            timezone={timezone}
+            onClose={() => setRescheduleTarget(null)}
+            onRescheduled={(msg) => {
+              setRescheduleTarget(null);
+              setBanner(msg);
+              void loadAppointments();
+            }}
+          />
+        )}
+
+        {historyAppointmentId && (
+          <DoctorAuditHistoryModal
+            appointmentId={historyAppointmentId}
+            onClose={() => setHistoryAppointmentId(null)}
+          />
         )}
       </PortalShell>
     </AuthGuard>

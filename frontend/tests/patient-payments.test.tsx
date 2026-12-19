@@ -3,11 +3,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PatientPaymentsPage from '../src/app/patient/payments/page';
 
-const { listPaymentsMock, getReceiptMock, downloadReceiptHtmlMock } = vi.hoisted(() => ({
-  listPaymentsMock: vi.fn(),
-  getReceiptMock: vi.fn(),
-  downloadReceiptHtmlMock: vi.fn(),
-}));
+const { listPaymentsMock, getReceiptMock, downloadReceiptHtmlMock, reconcileRefundMock } =
+  vi.hoisted(() => ({
+    listPaymentsMock: vi.fn(),
+    getReceiptMock: vi.fn(),
+    downloadReceiptHtmlMock: vi.fn(),
+    reconcileRefundMock: vi.fn(),
+  }));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
@@ -44,6 +46,7 @@ vi.mock('@/services/patient.service', () => ({
     listPayments: listPaymentsMock,
     getReceipt: getReceiptMock,
     downloadReceiptHtml: downloadReceiptHtmlMock,
+    reconcileRefund: reconcileRefundMock,
   },
 }));
 
@@ -117,5 +120,62 @@ describe('Patient Payments & Receipts UI', () => {
     await waitFor(() => {
       expect(downloadReceiptHtmlMock).toHaveBeenCalledWith('pay-1', 'RCP-20261221-N4YSDJ');
     });
+  });
+
+  it('allows syncing pending refund status and displays refund breakdown', async () => {
+    listPaymentsMock.mockResolvedValue({
+      items: [
+        {
+          id: 'pay-refund-1',
+          appointmentId: 'appt-2',
+          bookingReference: 'HMS-20270111-NWS4MF',
+          doctorName: 'Dr. Ali Akbar',
+          specialization: 'Neurology',
+          clinicName: 'City Heart',
+          appointmentDate: '2027-01-11',
+          razorpayOrderId: 'order_ref_1',
+          razorpayPaymentId: 'pay_ref_1',
+          amountPaise: 50000,
+          currency: 'INR',
+          status: 'REFUND_PENDING',
+          method: 'upi',
+          receiptNumber: 'RCP-20270111-REF1',
+          capturedAt: '2026-12-17T10:00:00.000Z',
+          createdAt: '2026-12-17T10:00:00.000Z',
+          refundedAmountPaise: 50000,
+          refunds: [
+            {
+              id: 'refund-1',
+              paymentId: 'pay-refund-1',
+              appointmentId: 'appt-2',
+              razorpayRefundId: 'rfnd_pending_123',
+              amountPaise: 50000,
+              status: 'INITIATED',
+              reason: 'Cancelled by patient',
+              processedAt: null,
+              createdAt: '2026-12-18T10:00:00.000Z',
+            },
+          ],
+        },
+      ],
+      pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
+    });
+
+    reconcileRefundMock.mockResolvedValue({
+      paymentId: 'pay-refund-1',
+      paymentStatus: 'REFUNDED',
+      refunds: [],
+    });
+
+    render(<PatientPaymentsPage />);
+
+    expect(await screen.findByText('rfnd_pending_123')).toBeInTheDocument();
+    const syncBtn = screen.getByRole('button', { name: /Check Refund/i });
+    fireEvent.click(syncBtn);
+
+    await waitFor(() => {
+      expect(reconcileRefundMock).toHaveBeenCalledWith('pay-refund-1');
+    });
+    expect(await screen.findByText(/Refund status refreshed: Refunded/i)).toBeInTheDocument();
   });
 });

@@ -3,7 +3,9 @@ import type {
   NotificationChannel,
   NotificationStatus,
   PaymentStatus,
+  RefundStatus,
 } from './enums';
+import type { RefundSummary } from './payment';
 
 export interface PatientAppointmentDoctorInfo {
   id: string;
@@ -23,6 +25,54 @@ export interface PatientAppointmentPaymentInfo {
   amountPaise: number;
   currency: string;
   receiptNumber: string | null;
+  latestRefundStatus?: RefundStatus | null;
+  refundedAmountPaise?: number;
+  razorpayRefundId?: string | null;
+}
+
+export type CancellationRefundTier = 'FULL_REFUND' | 'PARTIAL_REFUND' | 'NO_REFUND' | 'UNPAID';
+
+export interface CancellationPolicyPreview {
+  appointmentId: string;
+  appointmentStatus: AppointmentStatus;
+  canCancel: boolean;
+  paidAmountPaise: number;
+  alreadyRefundedPaise: number;
+  hoursBeforeStart: number;
+  refundPercentage: number;
+  refundAmountPaise: number;
+  tierLabel: CancellationRefundTier;
+  slotWillBeReleased: boolean;
+  policySummary: string;
+}
+
+export interface CancelAppointmentOutcome {
+  appointmentId: string;
+  status: AppointmentStatus;
+  refundTier: CancellationRefundTier;
+  refundAmountPaise: number;
+  refundId: string | null;
+  refundStatus: RefundStatus | null;
+  razorpayRefundId: string | null;
+}
+
+export interface AppointmentAuditEntry {
+  id: string;
+  fromStatus: AppointmentStatus | null;
+  toStatus: AppointmentStatus;
+  reason: string | null;
+  changedByName: string | null;
+  changedByRole: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AppointmentAuditDetail {
+  appointmentId: string;
+  bookingReference: string;
+  status: AppointmentStatus;
+  history: AppointmentAuditEntry[];
+  refunds: RefundSummary[];
 }
 
 export interface PatientAppointmentItem {
@@ -76,6 +126,8 @@ export interface PatientPaymentItem {
   receiptNumber: string | null;
   capturedAt: string | null;
   createdAt: string;
+  refundedAmountPaise?: number;
+  refunds?: RefundSummary[];
 }
 
 export interface PatientReceiptData {
@@ -97,6 +149,7 @@ export interface PatientReceiptData {
   paymentMethod: string | null;
   razorpayOrderId: string;
   razorpayPaymentId: string | null;
+  refunds?: RefundSummary[];
 }
 
 export interface NotificationItem {

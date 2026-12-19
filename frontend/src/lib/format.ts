@@ -1,4 +1,4 @@
-import type { AppointmentStatus, PaymentStatus } from '@hms/shared';
+import type { AppointmentStatus, PaymentStatus, RefundStatus } from '@hms/shared';
 
 export function formatCurrencyFromPaise(amountPaise: number): string {
   return new Intl.NumberFormat('en-IN', {
@@ -78,5 +78,19 @@ export function getPaymentStatusMeta(status: PaymentStatus): {
       return { label: 'Partially Refunded', badgeClass: 'bg-sky-100 text-sky-800' };
     case 'REFUNDED':
       return { label: 'Refunded', badgeClass: 'bg-slate-200 text-slate-700' };
+  }
+}
+
+export function getRefundStatusMeta(status: RefundStatus): {
+  label: string;
+  badgeClass: string;
+} {
+  switch (status) {
+    case 'INITIATED':
+      return { label: 'Refund Pending', badgeClass: 'bg-amber-100 text-amber-800' };
+    case 'PROCESSED':
+      return { label: 'Refund Processed', badgeClass: 'bg-emerald-100 text-emerald-800' };
+    case 'FAILED':
+      return { label: 'Refund Failed', badgeClass: 'bg-rose-100 text-rose-800' };
   }
 }

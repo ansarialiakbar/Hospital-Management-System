@@ -1,6 +1,9 @@
 import type {
+  AppointmentAuditDetail,
   AvailableRescheduleSession,
   AvailableRescheduleSlot,
+  CancelAppointmentOutcome,
+  CancellationPolicyPreview,
   PaginatedResponse,
   PatientAppointmentItem,
   PatientCancelAppointmentInput,
@@ -9,6 +12,8 @@ import type {
   PatientProfile,
   PatientReceiptData,
   PatientRescheduleAppointmentInput,
+  PaymentStatus,
+  RefundSummary,
   UpdatePatientProfileInput,
 } from '@hms/shared';
 import { apiFetch } from '@/lib/api-client';
@@ -48,16 +53,24 @@ export const patientService = {
       `/patients/me/appointments/${appointmentId}/reschedule-sessions`,
     );
   },
+  getCancellationPreview(appointmentId: string) {
+    return apiFetch<CancellationPolicyPreview>(
+      `/patients/me/appointments/${appointmentId}/cancellation-preview`,
+    );
+  },
+  getAppointmentHistory(appointmentId: string) {
+    return apiFetch<AppointmentAuditDetail>(
+      `/patients/me/appointments/${appointmentId}/history`,
+    );
+  },
   cancelAppointment(appointmentId: string, input: PatientCancelAppointmentInput) {
-    return apiFetch<{
-      appointmentId: string;
-      status: string;
-      refundTier: string;
-      refundAmountPaise: number;
-    }>(`/patients/me/appointments/${appointmentId}/cancel`, {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
+    return apiFetch<CancelAppointmentOutcome>(
+      `/patients/me/appointments/${appointmentId}/cancel`,
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      },
+    );
   },
   rescheduleAppointment(appointmentId: string, input: PatientRescheduleAppointmentInput) {
     return apiFetch<PatientAppointmentItem>(
@@ -79,6 +92,15 @@ export const patientService = {
   },
   getReceipt(paymentId: string) {
     return apiFetch<PatientReceiptData>(`/patients/me/payments/${paymentId}/receipt`);
+  },
+  reconcileRefund(paymentId: string) {
+    return apiFetch<{
+      paymentId: string;
+      paymentStatus: PaymentStatus;
+      refunds: RefundSummary[];
+    }>(`/payments/${paymentId}/reconcile-refund`, {
+      method: 'POST',
+    });
   },
   async downloadReceiptHtml(paymentId: string, receiptNumber: string | null): Promise<void> {
     const response = await fetch(

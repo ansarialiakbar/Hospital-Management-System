@@ -43,6 +43,27 @@ export const doctorAppointmentsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(10),
 });
 
+export const doctorCancelAppointmentSchema = z.object({
+  reason: z.string().trim().min(3, 'Please provide a cancellation reason').max(500),
+});
+
+const doctorIsoDateRegex = /^\d{4}-\d{2}-\d{2}$/;
+
+export const doctorRescheduleAppointmentSchema = z
+  .object({
+    newSlotId: z.string().uuid('Select a valid appointment slot').optional(),
+    newAvailabilityId: z.string().uuid('Select a valid clinic session').optional(),
+    newDate: z.string().regex(doctorIsoDateRegex, 'Date must be YYYY-MM-DD').optional(),
+    reason: z.string().trim().max(500).optional(),
+  })
+  .refine(
+    (data) => Boolean(data.newSlotId || (data.newAvailabilityId && data.newDate)),
+    {
+      message: 'Select a valid clinic session or slot to reschedule',
+      path: ['newAvailabilityId'],
+    },
+  );
+
 export const AVAILABILITY_FILTER_OPTIONS = [
   'any',
   'today',
@@ -93,4 +114,6 @@ export type DoctorSpecializationsSyncInput = z.infer<typeof doctorSpecialization
 export type CreateDoctorServiceInput = z.infer<typeof createDoctorServiceSchema>;
 export type UpdateDoctorServiceInput = z.infer<typeof updateDoctorServiceSchema>;
 export type DoctorAppointmentsQueryInput = z.infer<typeof doctorAppointmentsQuerySchema>;
+export type DoctorCancelAppointmentInput = z.infer<typeof doctorCancelAppointmentSchema>;
+export type DoctorRescheduleAppointmentInput = z.infer<typeof doctorRescheduleAppointmentSchema>;
 export type PublicDoctorsQueryInput = z.infer<typeof publicDoctorsQuerySchema>;

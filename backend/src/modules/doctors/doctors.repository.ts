@@ -1,7 +1,10 @@
 import type { Knex } from 'knex';
 import type {
+  AppointmentAuditDetail,
+  AppointmentAuditEntry,
   AppointmentStatus,
   AvailableDateSummary,
+  AvailableRescheduleSession,
   CatalogServiceItem,
   CreateDoctorServiceInput,
   DoctorAppointmentItem,
@@ -16,9 +19,12 @@ import type {
   DoctorServiceItem,
   DoctorSpecializationItem,
   PaginatedResponse,
+  PaymentStatus,
   PublicDoctorDetail,
   PublicDoctorSummary,
   PublicDoctorsQueryInput,
+  RefundStatus,
+  RefundSummary,
   SpecializationItem,
   UpdateDoctorProfileSetupInput,
   UpdateDoctorServiceInput,
@@ -67,7 +73,9 @@ interface DoctorAppointmentRow {
   consultation_fee_paise: number;
   reason_for_visit: string | null;
   cancellation_reason: string | null;
+  cancelled_at: Date | null;
   service_name: string | null;
+  payment_status: PaymentStatus | null;
   patient_id: string;
   patient_name: string;
   patient_gender: string | null;
@@ -101,7 +109,11 @@ export function mapDoctorToDto(row: DoctorRecord): DoctorProfile {
   };
 }
 
-function mapDoctorAppointmentRow(row: DoctorAppointmentRow): DoctorAppointmentItem {
+function mapDoctorAppointmentRow(
+  row: DoctorAppointmentRow,
+  refundMap?: Map<string, { status: RefundStatus; amountPaise: number }>,
+): DoctorAppointmentItem {
+  const refundInfo = refundMap?.get(row.id);
   return {
     id: row.id,
     bookingReference: row.booking_reference,
@@ -114,7 +126,11 @@ function mapDoctorAppointmentRow(row: DoctorAppointmentRow): DoctorAppointmentIt
     consultationFeePaise: row.consultation_fee_paise,
     reasonForVisit: row.reason_for_visit,
     cancellationReason: row.cancellation_reason,
+    cancelledAt: row.cancelled_at ? new Date(row.cancelled_at).toISOString() : null,
     serviceName: row.service_name,
+    paymentStatus: row.payment_status ?? null,
+    refundStatus: refundInfo?.status ?? null,
+    refundAmountPaise: refundInfo?.amountPaise ?? 0,
     patient: {
       id: row.patient_id,
       fullName: row.patient_name,
@@ -501,6 +517,16 @@ export class DoctorsRepository {
     return db('appointments as a')
       .join('patients as pat', 'a.patient_id', 'pat.id')
       .leftJoin('doctor_services as ds', 'a.service_id', 'ds.id')
+      .leftJoin('payments as p', function joinDoctorApptPayment() {
+        this.on('p.appointment_id', '=', 'a.id').andOnIn('p.status', [
+          'CREATED',
+          'AUTHORIZED',
+          'CAPTURED',
+          'REFUND_PENDING',
+          'PARTIALLY_REFUNDED',
+          'REFUNDED',
+        ]);
+      })
       .where('a.doctor_id', doctorId)
       .select<DoctorAppointmentRow[]>(
         'a.id',
@@ -514,12 +540,186 @@ export class DoctorsRepository {
         'a.consultation_fee_paise',
         'a.reason_for_visit',
         'a.cancellation_reason',
+        'a.cancelled_at',
         'ds.name as service_name',
+        'p.status as payment_status',
         'pat.id as patient_id',
         'pat.full_name as patient_name',
         'pat.gender as patient_gender',
         'pat.preferred_language as patient_language',
       );
+  }
+
+  private async loadDoctorAppointmentRefundSummaryMap(
+    appointmentIds: string[],
+  ): Promise<Map<string, { status: RefundStatus; amountPaise: number }>> {
+    const map = new Map<string, { status: RefundStatus; amountPaise: number }>();
+    if (appointmentIds.length === 0) return map;
+
+    const rows = await db('refunds')
+      .whereIn('appointment_id', appointmentIds)
+      .orderBy('created_at', 'desc')
+      .select<{ appointment_id: string; status: RefundStatus; amount_paise: number }[]>(
+        'appointment_id',
+        'status',
+        'amount_paise',
+      );
+
+    for (const row of rows) {
+      const existing = map.get(row.appointment_id);
+      if (!existing) {
+        map.set(row.appointment_id, {
+          status: row.status,
+          amountPaise:
+            row.status === 'INITIATED' || row.status === 'PROCESSED' ? Number(row.amount_paise) : 0,
+        });
+      } else if (row.status === 'INITIATED' || row.status === 'PROCESSED') {
+        existing.amountPaise += Number(row.amount_paise);
+      }
+    }
+    return map;
+  }
+
+  async findDoctorAppointmentById(
+    doctorId: string,
+    appointmentId: string,
+  ): Promise<DoctorAppointmentItem | null> {
+    const row = await this.baseDoctorAppointmentsQuery(doctorId)
+      .where('a.id', appointmentId)
+      .first();
+    if (!row) return null;
+    const refundMap = await this.loadDoctorAppointmentRefundSummaryMap([row.id]);
+    return mapDoctorAppointmentRow(row, refundMap);
+  }
+
+  async listAvailableRescheduleSessions(
+    doctorId: string,
+    timezone = 'Asia/Kolkata',
+    daysAhead = 30,
+  ): Promise<AvailableRescheduleSession[]> {
+    const now = new Date();
+    const todayStr = getLocalDateString(now, timezone);
+    const rules = await availabilityRepository.listByDoctor(doctorId);
+
+    const sessions: AvailableRescheduleSession[] = [];
+    for (let offset = 0; offset <= daysAhead; offset++) {
+      const candidateDate = addDaysToDateString(todayStr, offset);
+      const daySessions = buildSessionsForDateFromRules(rules, timezone, candidateDate, now);
+      for (const s of daySessions) {
+        sessions.push({
+          availabilityId: s.availabilityId,
+          date: s.date,
+          startTime: s.startTime,
+          endTime: s.endTime,
+          startTimeUtc: s.startTimeUtc,
+          endTimeUtc: s.endTimeUtc,
+          label: s.label,
+        });
+      }
+    }
+    return sessions;
+  }
+
+  async getAppointmentAuditDetail(
+    doctorId: string,
+    appointmentId: string,
+  ): Promise<AppointmentAuditDetail | null> {
+    const appt = await db('appointments')
+      .where({ id: appointmentId, doctor_id: doctorId })
+      .first<{ id: string; booking_reference: string; status: AppointmentStatus }>(
+        'id',
+        'booking_reference',
+        'status',
+      );
+    if (!appt) return null;
+
+    const [historyRows, refundRows] = await Promise.all([
+      db('appointment_status_history as h')
+        .leftJoin('users as u', 'h.changed_by', 'u.id')
+        .leftJoin('patients as p', 'p.user_id', 'u.id')
+        .leftJoin('doctors as d', 'd.user_id', 'u.id')
+        .where('h.appointment_id', appointmentId)
+        .orderBy('h.created_at', 'asc')
+        .select<{
+          id: string;
+          from_status: AppointmentStatus | null;
+          to_status: AppointmentStatus;
+          reason: string | null;
+          metadata: Record<string, unknown> | string | null;
+          created_at: Date;
+          user_role: string | null;
+          patient_name: string | null;
+          doctor_name: string | null;
+        }[]>(
+          'h.id',
+          'h.from_status',
+          'h.to_status',
+          'h.reason',
+          'h.metadata',
+          'h.created_at',
+          'u.role as user_role',
+          'p.full_name as patient_name',
+          'd.full_name as doctor_name',
+        ),
+      db('refunds')
+        .where({ appointment_id: appointmentId })
+        .orderBy('created_at', 'desc')
+        .select<{
+          id: string;
+          payment_id: string;
+          appointment_id: string;
+          razorpay_refund_id: string | null;
+          amount_paise: number;
+          status: RefundStatus;
+          reason: string;
+          processed_at: Date | null;
+          created_at: Date;
+        }[]>(
+          'id',
+          'payment_id',
+          'appointment_id',
+          'razorpay_refund_id',
+          'amount_paise',
+          'status',
+          'reason',
+          'processed_at',
+          'created_at',
+        ),
+    ]);
+
+    const history: AppointmentAuditEntry[] = historyRows.map((h) => ({
+      id: h.id,
+      fromStatus: h.from_status,
+      toStatus: h.to_status,
+      reason: h.reason,
+      changedByRole: h.user_role ?? 'SYSTEM',
+      changedByName: h.doctor_name ?? h.patient_name ?? (h.user_role ? 'Admin' : 'System'),
+      metadata:
+        typeof h.metadata === 'string'
+          ? (JSON.parse(h.metadata) as Record<string, unknown>)
+          : (h.metadata ?? {}),
+      createdAt: new Date(h.created_at).toISOString(),
+    }));
+
+    const refunds: RefundSummary[] = refundRows.map((r) => ({
+      id: r.id,
+      paymentId: r.payment_id,
+      appointmentId: r.appointment_id,
+      razorpayRefundId: r.razorpay_refund_id,
+      amountPaise: Number(r.amount_paise),
+      status: r.status,
+      reason: r.reason,
+      processedAt: r.processed_at ? new Date(r.processed_at).toISOString() : null,
+      createdAt: new Date(r.created_at).toISOString(),
+    }));
+
+    return {
+      appointmentId: appt.id,
+      bookingReference: appt.booking_reference,
+      status: appt.status,
+      history,
+      refunds,
+    };
   }
 
   async listDoctorAppointments(
@@ -572,9 +772,10 @@ export class DoctorsRepository {
     const total = Number(countRow?.total ?? 0);
     const offset = (options.page - 1) * options.limit;
     const rows = await query.limit(options.limit).offset(offset);
+    const refundMap = await this.loadDoctorAppointmentRefundSummaryMap(rows.map((r) => r.id));
 
     return {
-      items: rows.map(mapDoctorAppointmentRow),
+      items: rows.map((row) => mapDoctorAppointmentRow(row, refundMap)),
       pagination: {
         page: options.page,
         limit: options.limit,

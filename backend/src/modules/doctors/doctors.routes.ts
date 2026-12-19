@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import {
   createDoctorServiceSchema,
+  doctorCancelAppointmentSchema,
   doctorQualificationInputSchema,
+  doctorRescheduleAppointmentSchema,
   doctorSpecializationsSyncSchema,
   updateDoctorProfileSetupSchema,
   updateDoctorServiceSchema,
@@ -74,4 +76,26 @@ doctorRouter.delete(
 doctorRouter.get(
   '/appointments',
   asyncHandler((req, res) => doctorsController.listAppointments(req, res)),
+);
+
+doctorRouter.get(
+  '/appointments/:appointmentId/history',
+  asyncHandler((req, res) => doctorsController.getAppointmentHistory(req, res)),
+);
+
+doctorRouter.get(
+  '/appointments/:appointmentId/reschedule-sessions',
+  asyncHandler((req, res) => doctorsController.getRescheduleSessions(req, res)),
+);
+
+doctorRouter.post(
+  '/appointments/:appointmentId/cancel',
+  validateBody(doctorCancelAppointmentSchema),
+  asyncHandler((req, res) => doctorsController.cancelAppointment(req, res)),
+);
+
+doctorRouter.post(
+  '/appointments/:appointmentId/reschedule',
+  validateBody(doctorRescheduleAppointmentSchema),
+  asyncHandler((req, res) => doctorsController.rescheduleAppointment(req, res)),
 );

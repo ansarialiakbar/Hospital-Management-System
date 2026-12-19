@@ -52,6 +52,16 @@ export class PaymentsController {
     sendSuccess(res, refund, 201);
   }
 
+  async reconcileRefund(req: Request, res: Response): Promise<void> {
+    if (!req.authUser) throw new UnauthorizedError();
+    const parsedId = uuidSchema.safeParse(req.params.paymentId);
+    if (!parsedId.success) throw new BadRequestError('Invalid payment ID', 'INVALID_ID');
+
+    const userId = req.authUser.role === 'ADMIN' ? null : req.authUser.id;
+    const outcome = await paymentsService.reconcilePaymentRefunds(userId, parsedId.data);
+    sendSuccess(res, outcome);
+  }
+
   async webhook(req: Request, res: Response): Promise<void> {
     const rawBody = Buffer.isBuffer(req.body)
       ? req.body

@@ -4,6 +4,8 @@ import type {
   AppointmentStatusHistoryItem,
   BookingDetailResponse,
   PaymentStatus,
+  RefundStatus,
+  RefundSummary,
 } from '@hms/shared';
 import { db } from '../../config/db';
 
@@ -98,16 +100,42 @@ export class AppointmentsRepository {
 
     if (!row) return null;
 
-    const historyRows = await trx('appointment_status_history')
-      .where({ appointment_id: appointmentId })
-      .select<{
-        id: string;
-        from_status: AppointmentStatus | null;
-        to_status: AppointmentStatus;
-        reason: string | null;
-        created_at: Date;
-      }[]>('id', 'from_status', 'to_status', 'reason', 'created_at')
-      .orderBy('created_at', 'asc');
+    const [historyRows, refundRows] = await Promise.all([
+      trx('appointment_status_history')
+        .where({ appointment_id: appointmentId })
+        .select<{
+          id: string;
+          from_status: AppointmentStatus | null;
+          to_status: AppointmentStatus;
+          reason: string | null;
+          created_at: Date;
+        }[]>('id', 'from_status', 'to_status', 'reason', 'created_at')
+        .orderBy('created_at', 'asc'),
+      trx('refunds')
+        .where({ appointment_id: appointmentId })
+        .orderBy('created_at', 'desc')
+        .select<{
+          id: string;
+          payment_id: string;
+          appointment_id: string;
+          razorpay_refund_id: string | null;
+          amount_paise: number;
+          status: RefundStatus;
+          reason: string;
+          processed_at: Date | null;
+          created_at: Date;
+        }[]>(
+          'id',
+          'payment_id',
+          'appointment_id',
+          'razorpay_refund_id',
+          'amount_paise',
+          'status',
+          'reason',
+          'processed_at',
+          'created_at',
+        ),
+    ]);
 
     const history: AppointmentStatusHistoryItem[] = historyRows.map((h) => ({
       id: h.id,
@@ -115,6 +143,18 @@ export class AppointmentsRepository {
       toStatus: h.to_status,
       reason: h.reason,
       createdAt: new Date(h.created_at).toISOString(),
+    }));
+
+    const refunds: RefundSummary[] = refundRows.map((r) => ({
+      id: r.id,
+      paymentId: r.payment_id,
+      appointmentId: r.appointment_id,
+      razorpayRefundId: r.razorpay_refund_id,
+      amountPaise: Number(r.amount_paise),
+      status: r.status,
+      reason: r.reason,
+      processedAt: r.processed_at ? new Date(r.processed_at).toISOString() : null,
+      createdAt: new Date(r.created_at).toISOString(),
     }));
 
     return {
@@ -163,6 +203,7 @@ export class AppointmentsRepository {
           }
         : null,
       history,
+      refunds,
     };
   }
 }

@@ -9,6 +9,8 @@ import {
   formatAppointmentTimeRange,
   formatCurrencyFromPaise,
   getAppointmentStatusMeta,
+  getPaymentStatusMeta,
+  getRefundStatusMeta,
 } from '@/lib/format';
 
 interface AppointmentCardProps {
@@ -59,7 +61,21 @@ export function AppointmentCard({ appointment, onCancel, onReschedule }: Appoint
             {formatCurrencyFromPaise(appointment.consultationFeePaise)}
           </div>
           {appointment.payment && (
-            <div className="text-xs text-slate-500">Payment: {appointment.payment.status}</div>
+            <div className="text-xs text-slate-500">
+              Payment: {getPaymentStatusMeta(appointment.payment.status).label}
+            </div>
+          )}
+          {appointment.payment?.latestRefundStatus && (
+            <div className="mt-1 flex justify-end">
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${getRefundStatusMeta(appointment.payment.latestRefundStatus).badgeClass}`}
+              >
+                {getRefundStatusMeta(appointment.payment.latestRefundStatus).label}
+                {appointment.payment.refundedAmountPaise
+                  ? ` · ${formatCurrencyFromPaise(appointment.payment.refundedAmountPaise)}`
+                  : ''}
+              </span>
+            </div>
           )}
         </div>
       </div>
@@ -93,41 +109,42 @@ export function AppointmentCard({ appointment, onCancel, onReschedule }: Appoint
         </div>
       )}
 
-      {(canModify && (onCancel || onReschedule)) ||
-      appointment.status === 'CONFIRMED' ||
-      appointment.status === 'ARRIVED' ||
-      appointment.status === 'IN_CONSULTATION' ? (
-        <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
-          {(appointment.status === 'CONFIRMED' ||
-            appointment.status === 'ARRIVED' ||
-            appointment.status === 'IN_CONSULTATION') && (
-            <Link
-              href={`/patient/queue?appointmentId=${appointment.id}`}
-              className="rounded-lg border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-900 hover:bg-teal-100"
-            >
-              Live Queue Tracker
-            </Link>
-          )}
-          {canModify && onReschedule && (
-            <button
-              type="button"
-              onClick={() => onReschedule(appointment)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              Reschedule
-            </button>
-          )}
-          {canModify && onCancel && (
-            <button
-              type="button"
-              onClick={() => onCancel(appointment)}
-              className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
-            >
-              Cancel Appointment
-            </button>
-          )}
-        </div>
-      ) : null}
+      <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
+        <Link
+          href={`/patient/bookings/${appointment.id}`}
+          className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+        >
+          Details &amp; History
+        </Link>
+        {(appointment.status === 'CONFIRMED' ||
+          appointment.status === 'ARRIVED' ||
+          appointment.status === 'IN_CONSULTATION') && (
+          <Link
+            href={`/patient/queue?appointmentId=${appointment.id}`}
+            className="rounded-lg border border-teal-300 bg-teal-50 px-3 py-1.5 text-xs font-semibold text-teal-900 hover:bg-teal-100"
+          >
+            Live Queue Tracker
+          </Link>
+        )}
+        {canModify && onReschedule && (
+          <button
+            type="button"
+            onClick={() => onReschedule(appointment)}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Reschedule
+          </button>
+        )}
+        {canModify && onCancel && (
+          <button
+            type="button"
+            onClick={() => onCancel(appointment)}
+            className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+          >
+            Cancel Appointment
+          </button>
+        )}
+      </div>
     </div>
   );
 }

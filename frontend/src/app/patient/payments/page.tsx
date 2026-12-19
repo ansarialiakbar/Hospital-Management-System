@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, Eye } from 'lucide-react';
+import { Download, Eye, RefreshCw } from 'lucide-react';
 import type { PaginatedResponse, PatientPaymentItem, PatientReceiptData } from '@hms/shared';
 import { AuthGuard } from '@/components/AuthGuard';
 import { PortalShell } from '@/components/PortalShell';
@@ -10,6 +10,7 @@ import {
   formatAppointmentDate,
   formatCurrencyFromPaise,
   getPaymentStatusMeta,
+  getRefundStatusMeta,
 } from '@/lib/format';
 import { patientService } from '@/services/patient.service';
 
@@ -23,6 +24,8 @@ export default function PatientPaymentsPage() {
     receipt: PatientReceiptData;
   } | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [syncingRefundId, setSyncingRefundId] = useState<string | null>(null);
+  const [banner, setBanner] = useState<string | null>(null);
 
   const loadPayments = useCallback(async () => {
     setIsLoading(true);
@@ -63,12 +66,35 @@ export default function PatientPaymentsPage() {
     }
   };
 
+  const handleSyncRefund = async (paymentId: string) => {
+    setSyncingRefundId(paymentId);
+    setError(null);
+    setBanner(null);
+    try {
+      const res = await patientService.reconcileRefund(paymentId);
+      setBanner(
+        `Refund status refreshed: ${getPaymentStatusMeta(res.paymentStatus).label}.`,
+      );
+      await loadPayments();
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Unable to check refund status');
+    } finally {
+      setSyncingRefundId(null);
+    }
+  };
+
   return (
     <AuthGuard allowedRoles={['PATIENT']}>
       <PortalShell
         title="Payment History & Receipts"
         subtitle="Review appointment payments and download official receipts."
       >
+        {banner && (
+          <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+            {banner}
+          </div>
+        )}
+
         {error && (
           <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
@@ -137,9 +163,39 @@ export default function PatientPaymentsPage() {
                         >
                           {statusMeta.label}
                         </span>
+                        {(() => {
+                          const latestRefund = payment.refunds?.[0];
+                          if (!latestRefund) return null;
+                          return (
+                            <div className="mt-1 space-y-0.5 text-[11px] text-slate-600">
+                              <div>
+                                {getRefundStatusMeta(latestRefund.status).label} ·{' '}
+                                {formatCurrencyFromPaise(latestRefund.amountPaise)}
+                              </div>
+                              {latestRefund.razorpayRefundId && (
+                                <div className="font-mono text-[10px] text-slate-500">
+                                  {latestRefund.razorpayRefundId}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="px-4 py-3 text-right">
                         <div className="inline-flex items-center gap-2">
+                          {payment.status === 'REFUND_PENDING' && (
+                            <button
+                              type="button"
+                              disabled={syncingRefundId === payment.id}
+                              onClick={() => void handleSyncRefund(payment.id)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                            >
+                              <RefreshCw
+                                className={`h-3 w-3 ${syncingRefundId === payment.id ? 'animate-spin' : ''}`}
+                              />
+                              Check Refund
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => void handlePreview(payment.id)}
@@ -274,6 +330,31 @@ export default function PatientPaymentsPage() {
                   <dd>{formatCurrencyFromPaise(previewReceipt.receipt.amountPaise)}</dd>
                 </div>
               </dl>
+              {previewReceipt.receipt.refunds && previewReceipt.receipt.refunds.length > 0 && (
+                <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
+                  <div className="font-semibold text-slate-800">Refund Breakdown</div>
+                  <ul className="mt-2 space-y-1.5">
+                    {previewReceipt.receipt.refunds.map((refund) => (
+                      <li key={refund.id} className="flex items-center justify-between gap-3">
+                        <div>
+                          <span className="font-medium text-slate-800">
+                            {getRefundStatusMeta(refund.status).label}
+                          </span>
+                          {refund.razorpayRefundId && (
+                            <span className="ml-1.5 font-mono text-[11px] text-slate-500">
+                              ({refund.razorpayRefundId})
+                            </span>
+                          )}
+                          <div className="text-[11px] text-slate-500">{refund.reason}</div>
+                        </div>
+                        <span className="font-semibold text-slate-900">
+                          {formatCurrencyFromPaise(refund.amountPaise)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4">
                 <button
                   type="button"

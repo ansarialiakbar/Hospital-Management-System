@@ -86,6 +86,39 @@ function canAdvancePaymentStatus(current: PaymentStatus, target: PaymentStatus):
   return PAYMENT_STATUS_RANK[target] > PAYMENT_STATUS_RANK[current];
 }
 
+interface RefundDbRow {
+  id: string;
+  payment_id: string;
+  appointment_id: string;
+  razorpay_refund_id: string | null;
+  amount_paise: number;
+  status: RefundStatus;
+  reason: string;
+  processed_at: Date | null;
+  created_at: Date;
+}
+
+function mapRefundRow(row: RefundDbRow): RefundSummary {
+  return {
+    id: row.id,
+    paymentId: row.payment_id,
+    appointmentId: row.appointment_id,
+    razorpayRefundId: row.razorpay_refund_id,
+    amountPaise: Number(row.amount_paise),
+    status: row.status,
+    reason: row.reason,
+    processedAt: row.processed_at ? new Date(row.processed_at).toISOString() : null,
+    createdAt: new Date(row.created_at).toISOString(),
+  };
+}
+
+function isUuidString(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+  );
+}
+
 export class PaymentsService {
   constructor(private readonly gateway: RazorpayGateway = defaultRazorpayGateway) {}
 
@@ -941,6 +974,11 @@ export class PaymentsService {
 
     let finalProcessingStatus: 'PROCESSED' | 'IGNORED' = 'IGNORED';
     let confirmedAppointmentId: string | null = null;
+    let processedRefundNotif: {
+      appointmentId: string;
+      refundAmountPaise: number;
+      razorpayRefundId: string | null;
+    } | null = null;
 
     await db.transaction(async (trx) => {
       if (
@@ -1021,14 +1059,28 @@ export class PaymentsService {
                 ? 'FAILED'
                 : 'INITIATED';
 
+          const refundNotes = (refundEntity.notes ?? {}) as Record<string, unknown>;
+          const hmsRefundId = isUuidString(refundNotes.hmsRefundId)
+            ? refundNotes.hmsRefundId
+            : null;
+
           const existingRefund = refundId
             ? await trx('refunds').where({ razorpay_refund_id: refundId }).first<{ id: string }>()
             : undefined;
+          const linkedLocalRefund =
+            !existingRefund && hmsRefundId
+              ? await trx('refunds')
+                  .where({ id: hmsRefundId, payment_id: paymentRow.id })
+                  .first<{ id: string }>()
+              : undefined;
 
-          if (existingRefund) {
+          const matchedRefund = existingRefund ?? linkedLocalRefund;
+
+          if (matchedRefund) {
             await trx('refunds')
-              .where({ id: existingRefund.id })
+              .where({ id: matchedRefund.id })
               .update({
+                razorpay_refund_id: refundId || undefined,
                 status: nextRefundStatus,
                 processed_at: nextRefundStatus === 'PROCESSED' ? trx.fn.now() : null,
               });
@@ -1045,6 +1097,13 @@ export class PaymentsService {
           }
 
           await this.syncPaymentRefundStatusInTrx(trx, paymentRow);
+          if (nextRefundStatus === 'PROCESSED' && refundAmount > 0) {
+            processedRefundNotif = {
+              appointmentId: paymentRow.appointment_id,
+              refundAmountPaise: refundAmount,
+              razorpayRefundId: refundId || null,
+            };
+          }
           finalProcessingStatus = 'PROCESSED';
         }
       }
@@ -1065,6 +1124,10 @@ export class PaymentsService {
       if (apptMeta) {
         emitQueueUpdated(apptMeta.doctor_id, String(apptMeta.appointment_date).slice(0, 10));
       }
+    }
+
+    if (processedRefundNotif) {
+      await notificationsService.notifyRefundProcessed(processedRefundNotif);
     }
 
     return { received: true, status: finalProcessingStatus };
@@ -1091,14 +1154,171 @@ export class PaymentsService {
       targetStatus = 'PARTIALLY_REFUNDED';
     } else if (hasPending) {
       targetStatus = 'REFUND_PENDING';
+    } else if (paymentRow.status === 'REFUND_PENDING') {
+      // All pending refunds failed at the gateway; revert back to CAPTURED so payment remains refundable
+      targetStatus = 'CAPTURED';
     }
 
-    if (canAdvancePaymentStatus(paymentRow.status, targetStatus)) {
+    const canRevertFailedPending =
+      paymentRow.status === 'REFUND_PENDING' && targetStatus === 'CAPTURED';
+
+    if (canAdvancePaymentStatus(paymentRow.status, targetStatus) || canRevertFailedPending) {
       await trx('payments').where({ id: paymentRow.id }).update({ status: targetStatus });
       return targetStatus;
     }
 
     return paymentRow.status;
+  }
+
+  private mapGatewayRefundStatus(status: 'pending' | 'processed' | 'failed'): RefundStatus {
+    if (status === 'processed') return 'PROCESSED';
+    if (status === 'failed') return 'FAILED';
+    return 'INITIATED';
+  }
+
+  async executeRefundRow(refundId: string): Promise<RefundSummary> {
+    const refundMeta = await db('refunds as r')
+      .join('payments as p', 'r.payment_id', 'p.id')
+      .where('r.id', refundId)
+      .select<
+        RefundDbRow & {
+          razorpay_payment_id: string | null;
+          payment_status: PaymentStatus;
+        }
+      >('r.*', 'p.razorpay_payment_id', 'p.status as payment_status')
+      .first();
+
+    if (!refundMeta) {
+      throw new NotFoundError('Refund record not found');
+    }
+
+    if (refundMeta.status !== 'INITIATED') {
+      return mapRefundRow(refundMeta);
+    }
+
+    const { isConfigured } = this.gateway.getPublicConfig();
+    if (!isConfigured || !refundMeta.razorpay_payment_id) {
+      return mapRefundRow(refundMeta);
+    }
+
+    let rzpRefund = refundMeta.razorpay_refund_id
+      ? await this.gateway.fetchRefund(refundMeta.razorpay_refund_id)
+      : undefined;
+
+    if (!rzpRefund) {
+      // Reconcile existing gateway refunds first to prevent duplicate charges across retries
+      const existingRzpRefunds = await this.gateway
+        .fetchPaymentRefunds(refundMeta.razorpay_payment_id)
+        .catch(() => []);
+      rzpRefund = existingRzpRefunds.find(
+        (candidate) => candidate.notes?.hmsRefundId === refundMeta.id,
+      );
+    }
+
+    if (!rzpRefund) {
+      rzpRefund = await this.gateway.initiateRefund({
+        paymentId: refundMeta.razorpay_payment_id,
+        amountPaise: Number(refundMeta.amount_paise),
+        notes: {
+          appointmentId: refundMeta.appointment_id,
+          hmsRefundId: refundMeta.id,
+          reason: refundMeta.reason,
+        },
+      });
+    }
+
+    const nextStatus = this.mapGatewayRefundStatus(rzpRefund.status);
+    let becameProcessed = false;
+
+    const updatedSummary = await db.transaction(async (trx) => {
+      const lockedRefund = await trx('refunds')
+        .where({ id: refundMeta.id })
+        .forUpdate()
+        .first<RefundDbRow>();
+      const lockedPayment = await trx('payments')
+        .where({ id: refundMeta.payment_id })
+        .forUpdate()
+        .first<PaymentLockRow>();
+
+      if (!lockedRefund || !lockedPayment) {
+        throw new NotFoundError('Refund or payment record not found');
+      }
+
+      if (lockedRefund.status === 'PROCESSED') {
+        return mapRefundRow(lockedRefund);
+      }
+
+      const [updated] = await trx('refunds')
+        .where({ id: lockedRefund.id })
+        .update({
+          razorpay_refund_id: rzpRefund.id,
+          status: nextStatus,
+          processed_at: nextStatus === 'PROCESSED' ? trx.fn.now() : lockedRefund.processed_at,
+        })
+        .returning('*');
+
+      if (nextStatus === 'PROCESSED') {
+        becameProcessed = true;
+      }
+
+      await this.syncPaymentRefundStatusInTrx(trx, lockedPayment);
+      return mapRefundRow(updated as RefundDbRow);
+    });
+
+    if (becameProcessed) {
+      await notificationsService.notifyRefundProcessed({
+        appointmentId: updatedSummary.appointmentId,
+        refundAmountPaise: updatedSummary.amountPaise,
+        razorpayRefundId: updatedSummary.razorpayRefundId,
+      });
+    }
+
+    return updatedSummary;
+  }
+
+  async reconcilePaymentRefunds(
+    actorUserId: string | null,
+    paymentId: string,
+  ): Promise<{ paymentId: string; paymentStatus: PaymentStatus; refunds: RefundSummary[] }> {
+    const paymentRow = await db('payments as p')
+      .join('patients as pat', 'p.patient_id', 'pat.id')
+      .where('p.id', paymentId)
+      .select<{ id: string; user_id: string; status: PaymentStatus }>(
+        'p.id',
+        'pat.user_id',
+        'p.status',
+      )
+      .first();
+
+    if (!paymentRow || (actorUserId !== null && paymentRow.user_id !== actorUserId)) {
+      throw new NotFoundError('Payment record not found');
+    }
+
+    const pendingRows = await db('refunds')
+      .where({ payment_id: paymentId, status: 'INITIATED' })
+      .select<{ id: string }[]>('id');
+
+    for (const pending of pendingRows) {
+      try {
+        await this.executeRefundRow(pending.id);
+      } catch (err) {
+        logger.warn({ err, refundId: pending.id, paymentId }, 'Refund reconciliation attempt deferred');
+      }
+    }
+
+    const [freshPayment, refundRows] = await Promise.all([
+      db('payments').where({ id: paymentId }).first<{ status: PaymentStatus }>('status'),
+      db('refunds')
+        .where({ payment_id: paymentId })
+        .orderBy('created_at', 'desc')
+        .select<RefundDbRow[]>('*'),
+    ]);
+
+    return {
+      paymentId,
+      paymentStatus: freshPayment?.status ?? paymentRow.status,
+      refunds: refundRows.map(mapRefundRow),
+    };
   }
 
   async initiateRefund(input: {
@@ -1107,7 +1327,7 @@ export class PaymentsService {
     reason: string;
     initiatedByUserId?: string;
   }): Promise<RefundSummary> {
-    return db.transaction(async (trx) => {
+    const createdOrExistingId = await db.transaction(async (trx) => {
       const paymentRow = await trx('payments')
         .where({ id: input.paymentId })
         .forUpdate()
@@ -1115,6 +1335,16 @@ export class PaymentsService {
 
       if (!paymentRow) {
         throw new NotFoundError('Payment record not found');
+      }
+
+      const pendingUnlinkedRefund = await trx('refunds')
+        .where({ payment_id: paymentRow.id, status: 'INITIATED' })
+        .whereNull('razorpay_refund_id')
+        .forUpdate()
+        .first<RefundDbRow>();
+
+      if (pendingUnlinkedRefund && paymentRow.status === 'REFUND_PENDING') {
+        return pendingUnlinkedRefund.id;
       }
 
       if (paymentRow.status !== 'CAPTURED' && paymentRow.status !== 'PARTIALLY_REFUNDED') {
@@ -1157,61 +1387,23 @@ export class PaymentsService {
         );
       }
 
-      const rzpRefund = await this.gateway.initiateRefund({
-        paymentId: paymentRow.razorpay_payment_id,
-        amountPaise: refundAmount,
-        notes: {
-          appointmentId: paymentRow.appointment_id,
-          reason: input.reason,
-        },
-      });
-
-      const refundStatus: RefundStatus =
-        rzpRefund.status === 'processed'
-          ? 'PROCESSED'
-          : rzpRefund.status === 'failed'
-            ? 'FAILED'
-            : 'INITIATED';
-
       const [inserted] = await trx('refunds')
         .insert({
           payment_id: paymentRow.id,
           appointment_id: paymentRow.appointment_id,
-          razorpay_refund_id: rzpRefund.id,
+          razorpay_refund_id: null,
           amount_paise: refundAmount,
-          status: refundStatus,
+          status: 'INITIATED',
           reason: input.reason,
           initiated_by: input.initiatedByUserId ?? null,
-          processed_at: refundStatus === 'PROCESSED' ? trx.fn.now() : null,
         })
-        .returning('*');
+        .returning('id');
 
       await this.syncPaymentRefundStatusInTrx(trx, paymentRow);
-
-      const row = inserted as {
-        id: string;
-        payment_id: string;
-        appointment_id: string;
-        razorpay_refund_id: string | null;
-        amount_paise: number;
-        status: RefundStatus;
-        reason: string;
-        processed_at: Date | null;
-        created_at: Date;
-      };
-
-      return {
-        id: row.id,
-        paymentId: row.payment_id,
-        appointmentId: row.appointment_id,
-        razorpayRefundId: row.razorpay_refund_id,
-        amountPaise: Number(row.amount_paise),
-        status: row.status,
-        reason: row.reason,
-        processedAt: row.processed_at ? new Date(row.processed_at).toISOString() : null,
-        createdAt: new Date(row.created_at).toISOString(),
-      };
+      return (inserted as { id: string }).id;
     });
+
+    return this.executeRefundRow(createdOrExistingId);
   }
 }
 

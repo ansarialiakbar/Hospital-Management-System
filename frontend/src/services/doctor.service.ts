@@ -1,11 +1,16 @@
 import type {
+  AppointmentAuditDetail,
+  AvailableRescheduleSession,
+  CancelAppointmentOutcome,
   CreateDoctorServiceInput,
   DoctorAppointmentItem,
+  DoctorCancelAppointmentInput,
   DoctorCatalogData,
   DoctorDashboardOverview,
   DoctorFullProfile,
   DoctorQualificationInput,
   DoctorQualificationItem,
+  DoctorRescheduleAppointmentInput,
   DoctorServiceItem,
   DoctorSpecializationItem,
   DoctorSpecializationsSyncInput,
@@ -83,6 +88,26 @@ export const doctorService = {
     return apiFetch<PaginatedResponse<DoctorAppointmentItem>>(
       `/doctor/appointments?${search.toString()}`,
     );
+  },
+  getAppointmentHistory(appointmentId: string) {
+    return apiFetch<AppointmentAuditDetail>(`/doctor/appointments/${appointmentId}/history`);
+  },
+  getRescheduleSessions(appointmentId: string) {
+    return apiFetch<AvailableRescheduleSession[]>(
+      `/doctor/appointments/${appointmentId}/reschedule-sessions`,
+    );
+  },
+  cancelAppointment(appointmentId: string, input: DoctorCancelAppointmentInput) {
+    return apiFetch<CancelAppointmentOutcome>(`/doctor/appointments/${appointmentId}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+  rescheduleAppointment(appointmentId: string, input: DoctorRescheduleAppointmentInput) {
+    return apiFetch<DoctorAppointmentItem>(`/doctor/appointments/${appointmentId}/reschedule`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   },
   listSpecializations() {
     return apiFetch<SpecializationItem[]>('/doctors/specializations');

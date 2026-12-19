@@ -1,7 +1,10 @@
 import type {
+  AppointmentAuditDetail,
   AppointmentStatus,
   AvailableRescheduleSession,
   AvailableRescheduleSlot,
+  CancelAppointmentOutcome,
+  CancellationPolicyPreview,
   PaginatedResponse,
   PatientAppointmentItem,
   PatientAppointmentsQueryInput,
@@ -11,16 +14,22 @@ import type {
   PatientPaymentsQueryInput,
   PatientReceiptData,
   PatientRescheduleAppointmentInput,
+  RefundStatus,
   SlotStatus,
 } from '@hms/shared';
 import { db } from '../../config/db';
+import { logger } from '../../config/logger';
 import { emitQueueUpdated } from '../../realtime/socket';
 import { BadRequestError, ConflictError, NotFoundError } from '../../utils/errors';
-import { evaluatePatientCancellationPolicy } from '../../utils/policy';
+import {
+  evaluatePatientCancellationPolicy,
+  evaluatePatientRescheduleEligibility,
+} from '../../utils/policy';
 import { allocateSessionSlotInTrx } from '../appointments/session-allocator';
 import { dispatchNotificationJob } from '../notifications/notifications.queue';
 import { notificationsRepository } from '../notifications/notifications.repository';
 import { notificationsService } from '../notifications/notifications.service';
+import { paymentsService } from '../payments/payments.service';
 import { assignNextQueueNumberInTrx } from '../queue/queue.service';
 import { patientsRepository } from './patients.repository';
 
@@ -112,12 +121,63 @@ export class PatientsService {
     );
   }
 
+  async getCancellationPreview(
+    userId: string,
+    appointmentId: string,
+  ): Promise<CancellationPolicyPreview> {
+    const patient = await this.requirePatientProfile(userId);
+    const appointment = await patientsRepository.findAppointmentByIdForPatient(
+      patient.id,
+      appointmentId,
+    );
+    if (!appointment) {
+      throw new NotFoundError('Appointment not found');
+    }
+
+    const now = new Date();
+    const canCancel =
+      (appointment.status === 'PENDING_PAYMENT' || appointment.status === 'CONFIRMED') &&
+      new Date(appointment.scheduledEndUtc).getTime() > now.getTime();
+
+    const paidAmountPaise =
+      appointment.payment &&
+      ['CAPTURED', 'REFUND_PENDING', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(
+        appointment.payment.status,
+      )
+        ? appointment.payment.amountPaise
+        : 0;
+
+    const alreadyRefundedPaise = appointment.payment?.refundedAmountPaise ?? 0;
+    const refundableBalance = Math.max(0, paidAmountPaise - alreadyRefundedPaise);
+    const policy = evaluatePatientCancellationPolicy(
+      new Date(appointment.scheduledStartUtc),
+      now,
+      refundableBalance,
+    );
+
+    return {
+      appointmentId: appointment.id,
+      appointmentStatus: appointment.status,
+      canCancel,
+      paidAmountPaise,
+      alreadyRefundedPaise,
+      hoursBeforeStart: Number(policy.hoursBeforeStart.toFixed(2)),
+      refundPercentage: policy.refundPercentage,
+      refundAmountPaise: policy.refundAmountPaise,
+      tierLabel: policy.tierLabel,
+      slotWillBeReleased: policy.releaseSlot,
+      policySummary: canCancel
+        ? policy.policySummary
+        : `Appointments in ${appointment.status} status or past appointments cannot be cancelled.`,
+    };
+  }
+
   async cancelAppointment(
     userId: string,
     userEmail: string,
     appointmentId: string,
     input: PatientCancelAppointmentInput,
-  ) {
+  ): Promise<CancelAppointmentOutcome> {
     const patient = await this.requirePatientProfile(userId);
     const notificationIds: string[] = [];
 
@@ -138,17 +198,35 @@ export class PatientsService {
         );
       }
 
+      const now = new Date();
+      if (new Date(appointment.scheduled_end_utc).getTime() <= now.getTime()) {
+        throw new BadRequestError('Cannot cancel a past or ended appointment', 'PAST_APPOINTMENT');
+      }
+
       const capturedPayment = await trx('payments')
         .select('id', 'amount_paise')
-        .where({ appointment_id: appointment.id, status: 'CAPTURED' })
+        .where({ appointment_id: appointment.id })
+        .whereIn('status', ['CAPTURED', 'PARTIALLY_REFUNDED'])
         .forUpdate()
         .first<{ id: string; amount_paise: number }>();
 
-      const paidAmount = capturedPayment ? Number(capturedPayment.amount_paise) : 0;
+      let refundableBalance = 0;
+      if (capturedPayment) {
+        const existingRefundRows = await trx('refunds')
+          .where({ payment_id: capturedPayment.id })
+          .whereIn('status', ['INITIATED', 'PROCESSED'])
+          .select<{ amount_paise: number }[]>('amount_paise');
+        const alreadyAllocated = existingRefundRows.reduce(
+          (sum, row) => sum + Number(row.amount_paise),
+          0,
+        );
+        refundableBalance = Math.max(0, Number(capturedPayment.amount_paise) - alreadyAllocated);
+      }
+
       const policy = evaluatePatientCancellationPolicy(
         new Date(appointment.scheduled_start_utc),
-        new Date(),
-        paidAmount,
+        now,
+        refundableBalance,
       );
 
       await trx('appointments')
@@ -160,7 +238,10 @@ export class PatientsService {
           cancelled_at: trx.fn.now(),
         });
 
-      if (policy.releaseSlot && new Date(appointment.scheduled_start_utc) > new Date()) {
+      const slotReleased =
+        policy.releaseSlot && new Date(appointment.scheduled_start_utc).getTime() > now.getTime();
+
+      if (slotReleased) {
         await trx('appointment_slots')
           .where({ id: appointment.slot_id })
           .update({
@@ -171,6 +252,29 @@ export class PatientsService {
           });
       }
 
+      let createdRefundId: string | null = null;
+      if (capturedPayment && policy.refundAmountPaise > 0) {
+        await trx('payments')
+          .where({ id: capturedPayment.id })
+          .update({ status: 'REFUND_PENDING' });
+
+        const insertedRefunds = await trx('refunds')
+          .insert({
+            payment_id: capturedPayment.id,
+            appointment_id: appointment.id,
+            amount_paise: policy.refundAmountPaise,
+            status: 'INITIATED',
+            reason: input.reason,
+            initiated_by: userId,
+          })
+          .returning('id');
+        const firstInserted = Array.isArray(insertedRefunds) ? insertedRefunds[0] : undefined;
+        createdRefundId =
+          typeof firstInserted === 'object' && firstInserted !== null && 'id' in firstInserted
+            ? String((firstInserted as { id: string }).id)
+            : null;
+      }
+
       await trx('appointment_status_history').insert({
         appointment_id: appointment.id,
         from_status: appointment.status,
@@ -178,27 +282,14 @@ export class PatientsService {
         changed_by: userId,
         reason: input.reason,
         metadata: JSON.stringify({
+          cancelledByRole: 'PATIENT',
+          refundId: createdRefundId,
           refundTier: policy.tierLabel,
           refundPercentage: policy.refundPercentage,
           refundAmountPaise: policy.refundAmountPaise,
-          slotReleased: policy.releaseSlot,
+          slotReleased,
         }),
       });
-
-      if (capturedPayment && policy.refundAmountPaise > 0) {
-        await trx('payments')
-          .where({ id: capturedPayment.id })
-          .update({ status: 'REFUND_PENDING' });
-
-        await trx('refunds').insert({
-          payment_id: capturedPayment.id,
-          appointment_id: appointment.id,
-          amount_paise: policy.refundAmountPaise,
-          status: 'INITIATED',
-          reason: input.reason,
-          initiated_by: userId,
-        });
-      }
 
       const createdNotifs = await notificationsRepository.insertInAppAndEmail(
         {
@@ -214,6 +305,7 @@ export class PatientsService {
           payload: {
             bookingReference: appointment.booking_reference,
             refundAmountPaise: policy.refundAmountPaise,
+            refundPercentage: policy.refundPercentage,
           },
         },
         trx,
@@ -225,12 +317,28 @@ export class PatientsService {
         status: 'CANCELLED_BY_PATIENT' as const,
         refundTier: policy.tierLabel,
         refundAmountPaise: policy.refundAmountPaise,
+        createdRefundId,
         doctorId: appointment.doctor_id,
         appointmentDate: appointment.appointment_date
           ? String(appointment.appointment_date).slice(0, 10)
           : null,
       };
     });
+
+    let finalRefundStatus: RefundStatus | null = outcome.createdRefundId ? 'INITIATED' : null;
+    let razorpayRefundId: string | null = null;
+    if (outcome.createdRefundId) {
+      try {
+        const executed = await paymentsService.executeRefundRow(outcome.createdRefundId);
+        finalRefundStatus = executed.status;
+        razorpayRefundId = executed.razorpayRefundId;
+      } catch (err) {
+        logger.warn(
+          { err, refundId: outcome.createdRefundId, appointmentId },
+          'Automatic Razorpay refund execution deferred; refund remains trackable in REFUND_PENDING',
+        );
+      }
+    }
 
     await Promise.allSettled(notificationIds.map((id) => dispatchNotificationJob(id)));
     if (outcome.doctorId && outcome.appointmentDate) {
@@ -242,6 +350,9 @@ export class PatientsService {
       status: outcome.status,
       refundTier: outcome.refundTier,
       refundAmountPaise: outcome.refundAmountPaise,
+      refundId: outcome.createdRefundId,
+      refundStatus: finalRefundStatus,
+      razorpayRefundId,
     };
   }
 
@@ -271,12 +382,25 @@ export class PatientsService {
         );
       }
 
+      const eligibility = evaluatePatientRescheduleEligibility(
+        new Date(appointment.scheduled_start_utc),
+        new Date(appointment.scheduled_end_utc),
+        new Date(),
+      );
+      if (!eligibility.allowed) {
+        throw new BadRequestError(
+          eligibility.message ?? 'Appointment cannot be rescheduled',
+          eligibility.code ?? 'CANNOT_RESCHEDULE',
+        );
+      }
+
       let newSlotIdToUse: string;
       let newSlotDateStr: string;
       let scheduledStartUtc: Date;
       let scheduledEndUtc: Date;
 
       if (input.newAvailabilityId && input.newDate) {
+        const oldApptDate = String(appointment.appointment_date).slice(0, 10);
         const oldSlot = await trx<LockedSlotRow>('appointment_slots')
           .where({ id: appointment.slot_id })
           .forUpdate()
@@ -287,6 +411,16 @@ export class PatientsService {
           availabilityId: input.newAvailabilityId,
           appointmentDate: input.newDate,
         });
+
+        if (
+          input.newDate === oldApptDate &&
+          allocated.sessionStartUtc.getTime() === new Date(appointment.scheduled_start_utc).getTime()
+        ) {
+          throw new BadRequestError(
+            'Please choose a different session or date to reschedule',
+            'SAME_SESSION',
+          );
+        }
 
         if (oldSlot) {
           await trx('appointment_slots')
@@ -452,6 +586,15 @@ export class PatientsService {
   ): Promise<PaginatedResponse<PatientPaymentItem>> {
     const patient = await this.requirePatientProfile(userId);
     return patientsRepository.listPayments(patient.id, query);
+  }
+
+  async getAppointmentAudit(userId: string, appointmentId: string): Promise<AppointmentAuditDetail> {
+    const patient = await this.requirePatientProfile(userId);
+    const detail = await patientsRepository.getAppointmentAuditDetail(patient.id, appointmentId);
+    if (!detail) {
+      throw new NotFoundError('Appointment not found');
+    }
+    return detail;
   }
 
   async getReceipt(userId: string, paymentId: string): Promise<PatientReceiptData> {

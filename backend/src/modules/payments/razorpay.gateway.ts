@@ -34,6 +34,7 @@ export interface RazorpayRefundEntity {
   currency: string;
   payment_id: string;
   status: 'pending' | 'processed' | 'failed';
+  notes?: Record<string, string>;
 }
 
 export interface RazorpayGateway {
@@ -48,6 +49,8 @@ export interface RazorpayGateway {
   }): Promise<RazorpayOrderPayload>;
   fetchPayment(paymentId: string): Promise<RazorpayPaymentEntity>;
   fetchOrderPayments(orderId: string): Promise<RazorpayPaymentEntity[]>;
+  fetchRefund(refundId: string): Promise<RazorpayRefundEntity>;
+  fetchPaymentRefunds(paymentId: string): Promise<RazorpayRefundEntity[]>;
   initiateRefund(input: {
     paymentId: string;
     amountPaise: number;
@@ -174,6 +177,17 @@ export class HttpRazorpayGateway implements RazorpayGateway {
   async fetchOrderPayments(orderId: string): Promise<RazorpayPaymentEntity[]> {
     const res = await this.requestJson<{ items?: RazorpayPaymentEntity[] }>(
       `/orders/${encodeURIComponent(orderId)}/payments`,
+    );
+    return Array.isArray(res.items) ? res.items : [];
+  }
+
+  fetchRefund(refundId: string): Promise<RazorpayRefundEntity> {
+    return this.requestJson<RazorpayRefundEntity>(`/refunds/${encodeURIComponent(refundId)}`);
+  }
+
+  async fetchPaymentRefunds(paymentId: string): Promise<RazorpayRefundEntity[]> {
+    const res = await this.requestJson<{ items?: RazorpayRefundEntity[] }>(
+      `/payments/${encodeURIComponent(paymentId)}/refunds`,
     );
     return Array.isArray(res.items) ? res.items : [];
   }

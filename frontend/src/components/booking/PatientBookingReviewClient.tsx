@@ -24,6 +24,7 @@ import {
   formatAppointmentTimeRange,
   formatCurrencyFromPaise,
   getAppointmentStatusMeta,
+  getRefundStatusMeta,
 } from '@/lib/format';
 import { loadRazorpayCheckoutScript } from '@/lib/razorpay';
 import { bookingService } from '@/services/booking.service';
@@ -356,6 +357,46 @@ export function PatientBookingReviewClient({ appointmentId }: { appointmentId: s
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          {booking.refunds && booking.refunds.length > 0 && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <h2 className="text-base font-semibold text-slate-900">Refund Status Tracking</h2>
+              <ul className="mt-4 space-y-3">
+                {booking.refunds.map((refund) => {
+                  const refundMeta = getRefundStatusMeta(refund.status);
+                  return (
+                    <li
+                      key={refund.id}
+                      className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className={`rounded-full px-2.5 py-0.5 font-semibold ${refundMeta.badgeClass}`}>
+                          {refundMeta.label}
+                        </span>
+                        <span className="text-sm font-bold text-slate-900">
+                          {formatCurrencyFromPaise(refund.amountPaise)}
+                        </span>
+                      </div>
+                      <div className="mt-2 space-y-1 text-slate-600">
+                        <div>
+                          Refund ID:{' '}
+                          <span className="font-mono text-slate-800">
+                            {refund.razorpayRefundId ?? refund.id.slice(0, 8)}
+                          </span>
+                        </div>
+                        <div>Reason: {refund.reason}</div>
+                        <div>
+                          {refund.processedAt
+                            ? `Processed on ${new Date(refund.processedAt).toLocaleString()}`
+                            : `Initiated on ${new Date(refund.createdAt).toLocaleString()}`}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
@@ -444,6 +485,46 @@ export function PatientBookingReviewClient({ appointmentId }: { appointmentId: s
             )}
           </section>
 
+          {booking.refunds && booking.refunds.length > 0 && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <h2 className="text-base font-semibold text-slate-900">Refund Status Tracking</h2>
+              <ul className="mt-4 space-y-3">
+                {booking.refunds.map((refund) => {
+                  const refundMeta = getRefundStatusMeta(refund.status);
+                  return (
+                    <li
+                      key={refund.id}
+                      className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className={`rounded-full px-2.5 py-0.5 font-semibold ${refundMeta.badgeClass}`}>
+                          {refundMeta.label}
+                        </span>
+                        <span className="text-sm font-bold text-slate-900">
+                          {formatCurrencyFromPaise(refund.amountPaise)}
+                        </span>
+                      </div>
+                      <div className="mt-2 space-y-1 text-slate-600">
+                        <div>
+                          Refund ID:{' '}
+                          <span className="font-mono text-slate-800">
+                            {refund.razorpayRefundId ?? refund.id.slice(0, 8)}
+                          </span>
+                        </div>
+                        <div>Reason: {refund.reason}</div>
+                        <div>
+                          {refund.processedAt
+                            ? `Processed on ${new Date(refund.processedAt).toLocaleString()}`
+                            : `Initiated on ${new Date(refund.createdAt).toLocaleString()}`}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="text-base font-semibold text-slate-900">Booking Activity History</h2>
             {booking.history.length === 0 ? (
@@ -472,6 +553,46 @@ export function PatientBookingReviewClient({ appointmentId }: { appointmentId: s
         </div>
 
         <aside className="space-y-4">
+          {booking.refunds && booking.refunds.length > 0 && (
+            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+              <h2 className="text-base font-semibold text-slate-900">Refund Status Tracking</h2>
+              <ul className="mt-4 space-y-3">
+                {booking.refunds.map((refund) => {
+                  const refundMeta = getRefundStatusMeta(refund.status);
+                  return (
+                    <li
+                      key={refund.id}
+                      className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className={`rounded-full px-2.5 py-0.5 font-semibold ${refundMeta.badgeClass}`}>
+                          {refundMeta.label}
+                        </span>
+                        <span className="text-sm font-bold text-slate-900">
+                          {formatCurrencyFromPaise(refund.amountPaise)}
+                        </span>
+                      </div>
+                      <div className="mt-2 space-y-1 text-slate-600">
+                        <div>
+                          Refund ID:{' '}
+                          <span className="font-mono text-slate-800">
+                            {refund.razorpayRefundId ?? refund.id.slice(0, 8)}
+                          </span>
+                        </div>
+                        <div>Reason: {refund.reason}</div>
+                        <div>
+                          {refund.processedAt
+                            ? `Processed on ${new Date(refund.processedAt).toLocaleString()}`
+                            : `Initiated on ${new Date(refund.createdAt).toLocaleString()}`}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+
           <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="text-base font-semibold text-slate-900">Fee Summary</h2>
             <div className="mt-4 space-y-2 border-b border-slate-100 pb-4 text-sm">
