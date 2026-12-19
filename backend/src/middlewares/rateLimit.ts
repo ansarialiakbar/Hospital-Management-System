@@ -45,6 +45,35 @@ export const bookingRateLimiter = rateLimit({
   },
 });
 
+export const issueRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: isTest ? 1000 : 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMIT_EXCEEDED',
+      message: 'Too many issue submissions. Please wait before submitting another report.',
+    },
+  },
+});
+
+export const apiRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: isTest ? 10000 : 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => req.originalUrl.startsWith('/api/v1/payments/webhook/'),
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMIT_EXCEEDED',
+      message: 'Too many API requests from this IP. Please try again shortly.',
+    },
+  },
+});
+
 export function createStrictAuthLimiter(maxRequests: number, windowMs = 15 * 60 * 1000) {
   return rateLimit({
     windowMs,

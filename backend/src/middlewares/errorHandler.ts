@@ -68,6 +68,28 @@ export function errorHandler(err: Error, req: Request, res: Response, _next: Nex
     return;
   }
 
+  if (pgErr.code === '22P02' || pgErr.code === '23502' || pgErr.code === '23514') {
+    res.status(400).json({
+      success: false,
+      error: {
+        code: 'INVALID_INPUT',
+        message: 'Request contains invalid or out-of-range input values',
+      },
+    });
+    return;
+  }
+
+  if (pgErr.code === '40001' || pgErr.code === '40P01') {
+    res.status(409).json({
+      success: false,
+      error: {
+        code: 'CONCURRENCY_CONFLICT',
+        message: 'A concurrent update conflicted with this request. Please retry.',
+      },
+    });
+    return;
+  }
+
   logger.error({ err, path: req.path, method: req.method }, 'Unhandled API error');
   res.status(500).json({
     success: false,

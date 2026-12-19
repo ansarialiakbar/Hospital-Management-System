@@ -55,7 +55,12 @@ export default async function PublicDoctorDetailPage({
           postalCode: doctor.postalCode ?? undefined,
         },
         priceRange: `INR ${(doctor.consultationFeePaise / 100).toFixed(0)}`,
-      }).replace(/</g, '\\u003c')
+      })
+        .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e')
+        .replace(/&/g, '\\u0026')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029')
     : null;
 
   return (

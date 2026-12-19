@@ -52,6 +52,29 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 
+export function assertProductionSecurityConfig(config: typeof env): void {
+  if (config.NODE_ENV !== 'production') return;
+
+  const devDefaults = new Set([
+    'dev-only-access-secret-change-in-production-32chars',
+    'dev-only-refresh-secret-change-in-production-32char',
+    'replace-with-at-least-32-char-random-access-secret',
+    'replace-with-at-least-32-char-random-refresh-secret',
+  ]);
+
+  if (devDefaults.has(config.JWT_ACCESS_SECRET) || devDefaults.has(config.JWT_REFRESH_SECRET)) {
+    throw new Error('Production deployment cannot use default JWT secrets');
+  }
+  if (config.JWT_ACCESS_SECRET === config.JWT_REFRESH_SECRET) {
+    throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be distinct in production');
+  }
+  if (config.CORS_ORIGIN.split(',').some((o) => o.trim() === '*')) {
+    throw new Error('CORS_ORIGIN cannot use wildcard (*) when credentials are enabled in production');
+  }
+}
+
+assertProductionSecurityConfig(env);
+
 export interface RazorpayCredentials {
   mode: 'test' | 'live';
   keyId: string;

@@ -6,13 +6,20 @@ import pinoHttp from 'pino-http';
 import { env } from './config/env';
 import { logger } from './config/logger';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler';
+import { apiRateLimiter } from './middlewares/rateLimit';
+import { csrfOriginGuard, sensitiveNoCacheHeaders } from './middlewares/security';
 import { apiV1Router } from './routes';
 
 export function createApp(): Express {
   const app = express();
 
   app.set('trust proxy', 1);
-  app.use(helmet());
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'same-site' },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    }),
+  );
   app.use(
     cors({
       origin: env.CORS_ORIGIN.split(',').map((origin) => origin.trim()),
@@ -42,6 +49,9 @@ export function createApp(): Express {
   }
 
   app.use(cookieParser());
+  app.use(apiRateLimiter);
+  app.use(sensitiveNoCacheHeaders);
+  app.use(csrfOriginGuard);
   // Preserve exact raw JSON bytes for Razorpay webhook HMAC-SHA256 verification
   app.use(
     '/api/v1/payments/webhook/razorpay',

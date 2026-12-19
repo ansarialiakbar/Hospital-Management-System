@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { createReportedIssueSchema, type CreateReportedIssueInput } from '@hms/shared';
 import { db } from '../../config/db';
 import { authenticate } from '../../middlewares/auth';
+import { issueRateLimiter } from '../../middlewares/rateLimit';
 import { validateBody } from '../../middlewares/validate';
 import { BadRequestError, UnauthorizedError } from '../../utils/errors';
 import { asyncHandler, sendSuccess } from '../../utils/response';
@@ -24,6 +25,7 @@ issuesRouter.get(
 
 issuesRouter.post(
   '/',
+  issueRateLimiter,
   validateBody(createReportedIssueSchema),
   asyncHandler(async (req, res) => {
     if (!req.authUser) throw new UnauthorizedError();
