@@ -5,33 +5,108 @@
 @layer base {
   :root {
     color-scheme: light;
-    --background: 210 40% 98%;
-    --foreground: 206 43% 16%;
-    --card: 0 0% 100%;
-    --card-foreground: 206 43% 16%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 206 43% 16%;
-    --primary: 175 84% 32%;
+    --font-sans: 'Inter', 'Plus Jakarta Sans', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    /* Healthcare SaaS Design Tokens */
+    --background: 210 40% 98%;          /* #F8FAFC */
+    --foreground: 206 43% 16%;          /* #172B3A */
+    --card: 0 0% 100%;                  /* #FFFFFF */
+    --card-foreground: 206 43% 16%;     /* #172B3A */
+    --popover: 0 0% 100%;               /* #FFFFFF */
+    --popover-foreground: 206 43% 16%;  /* #172B3A */
+
+    --navy: 210 54% 19%;                /* #17324D */
+    --navy-foreground: 0 0% 100%;
+    --primary: 175 84% 32%;             /* #0D9488 Medical Teal */
     --primary-foreground: 0 0% 100%;
     --secondary: 210 40% 96.1%;
     --secondary-foreground: 210 54% 19%;
     --muted: 210 40% 96.1%;
-    --muted-foreground: 215 16% 47%;
-    --accent: 175 60% 94%;
+    --muted-foreground: 215 16% 47%;    /* #64748B */
+    --accent: 174 62% 94%;
     --accent-foreground: 210 54% 19%;
-    --destructive: 0 72% 51%;
+
+    --success: 142 76% 36%;             /* #16A34A */
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;              /* #F59E0B */
+    --warning-foreground: 206 43% 16%;
+    --info: 199 89% 48%;
+    --info-foreground: 0 0% 100%;
+    --destructive: 0 72% 51%;           /* #DC2626 */
     --destructive-foreground: 0 0% 100%;
+
     --border: 214 32% 91%;
-    --input: 214 32% 91%;
+    --input: 213 27% 84%;
     --ring: 175 84% 32%;
     --radius: 0.625rem;
+  }
+
+  .dark {
+    color-scheme: dark;
+    --background: 210 48% 9%;
+    --foreground: 210 40% 96%;
+    --card: 210 44% 12%;
+    --card-foreground: 210 40% 96%;
+    --popover: 210 44% 12%;
+    --popover-foreground: 210 40% 96%;
+
+    --navy: 210 54% 28%;
+    --navy-foreground: 0 0% 100%;
+    --primary: 174 72% 41%;
+    --primary-foreground: 210 48% 9%;
+    --secondary: 210 34% 18%;
+    --secondary-foreground: 210 40% 96%;
+    --muted: 210 34% 18%;
+    --muted-foreground: 215 20% 65%;
+    --accent: 175 40% 18%;
+    --accent-foreground: 210 40% 96%;
+
+    --success: 142 70% 45%;
+    --success-foreground: 210 48% 9%;
+    --warning: 38 92% 55%;
+    --warning-foreground: 206 43% 12%;
+    --info: 199 89% 56%;
+    --info-foreground: 210 48% 9%;
+    --destructive: 0 72% 58%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 210 30% 22%;
+    --input: 210 30% 24%;
+    --ring: 174 72% 41%;
   }
 
   * {
     @apply border-border;
   }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased selection:bg-primary/15 selection:text-navy;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply tracking-tight;
+  }
 }
 
-body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+@layer components {
+  .surface-card {
+    @apply rounded-xl border border-border bg-card text-card-foreground shadow-card;
+  }
+
+  .surface-subtle {
+    @apply rounded-lg border border-border bg-muted/60 text-foreground;
+  }
+
+  .tabular-metric {
+    @apply font-semibold tabular-nums tracking-tight;
+  }
 }
