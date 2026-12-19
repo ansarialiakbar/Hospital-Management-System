@@ -22,9 +22,9 @@ interface ToastContextValue {
 const ToastContext = createContext<ToastContextValue | undefined>(undefined);
 
 const VARIANT_CLASSES: Record<ToastVariant, string> = {
-  success: 'border-teal-200 bg-teal-50 text-teal-900',
-  error: 'border-rose-200 bg-rose-50 text-rose-900',
-  info: 'border-sky-200 bg-sky-50 text-sky-900',
+  success: 'border-emerald-200 bg-emerald-50 text-emerald-950',
+  error: 'border-red-200 bg-red-50 text-red-950',
+  info: 'border-sky-200 bg-sky-50 text-sky-950',
 };
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
@@ -66,16 +66,16 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={item.id}
             role="alert"
-            className={`pointer-events-auto flex items-start gap-3 rounded-xl border p-4 shadow-lg transition ${VARIANT_CLASSES[item.variant]}`}
+            className={`pointer-events-auto flex items-start gap-3 rounded-xl border p-4 shadow-elevated transition ${VARIANT_CLASSES[item.variant]}`}
           >
             {item.variant === 'success' && (
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" />
             )}
             {item.variant === 'error' && (
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-700" />
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
             )}
             {item.variant === 'info' && (
-              <Info className="mt-0.5 h-5 w-5 shrink-0 text-sky-700" />
+              <Info className="mt-0.5 h-5 w-5 shrink-0 text-info" />
             )}
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold">{item.title}</p>
