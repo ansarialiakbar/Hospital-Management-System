@@ -17,6 +17,7 @@ const {
   releaseBookingMock,
   createOrderMock,
   verifyPaymentMock,
+  reportFailureMock,
   reconcilePaymentMock,
   loadRazorpayMock,
 } = vi.hoisted(() => ({
@@ -31,6 +32,7 @@ const {
   releaseBookingMock: vi.fn(),
   createOrderMock: vi.fn(),
   verifyPaymentMock: vi.fn(),
+  reportFailureMock: vi.fn(),
   reconcilePaymentMock: vi.fn(),
   loadRazorpayMock: vi.fn(),
 }));
@@ -81,7 +83,7 @@ vi.mock('@/services/payment.service', () => ({
   paymentService: {
     createOrder: createOrderMock,
     verifyPayment: verifyPaymentMock,
-    reportFailure: vi.fn().mockResolvedValue({}),
+    reportFailure: reportFailureMock,
     reconcile: reconcilePaymentMock,
   },
 }));
@@ -361,5 +363,100 @@ describe('Appointment Booking & Razorpay Payment Flow UI', () => {
     fireEvent.click(screen.getByRole('button', { name: /Cancel Hold & Change Slot/i }));
     await waitFor(() => expect(releaseBookingMock).toHaveBeenCalledWith('appt-99'));
     expect(pushMock).toHaveBeenCalledWith('/doctors/dr-rohan-cardio');
+  });
+
+  it('handles checkout modal dismissal, failed payment event, and failed verification callback recovery', async () => {
+    getBookingDetailMock.mockResolvedValue(makeBookingDetail());
+    createOrderMock.mockResolvedValue({
+      paymentId: 'pay-1',
+      appointmentId: 'appt-99',
+      bookingReference: 'HMS-20261220-ABC123',
+      razorpayOrderId: 'order_fail_case',
+      razorpayKeyId: 'rzp_test_key',
+      amountPaise: 75000,
+      currency: 'INR',
+      mode: 'test',
+      status: 'CREATED',
+      alreadyCaptured: false,
+      prefill: { name: 'Patient', email: 'pat@hms.test', contact: null },
+    });
+    loadRazorpayMock.mockResolvedValue(true);
+    reportFailureMock.mockResolvedValue({});
+
+    let capturedFailHandler: ((p: { error?: { code?: string; description?: string } }) => void) | undefined;
+    let capturedDismiss: (() => void) | undefined;
+
+    class MockRazorpayFailureAndDismiss {
+      private opts: {
+        handler: (p: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => void;
+        modal?: { ondismiss?: () => void };
+      };
+      constructor(opts: {
+        handler: (p: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => void;
+        modal?: { ondismiss?: () => void };
+      }) {
+        this.opts = opts;
+        capturedDismiss = opts.modal?.ondismiss;
+      }
+      on(event: string, cb: (p: { error?: { code?: string; description?: string } }) => void) {
+        if (event === 'payment.failed') {
+          capturedFailHandler = cb;
+        }
+      }
+      open() {
+        capturedDismiss?.();
+        capturedFailHandler?.({
+          error: { code: 'GATEWAY_ERROR', description: 'Bank declined transaction' },
+        });
+      }
+    }
+    window.Razorpay = MockRazorpayFailureAndDismiss as unknown as typeof window.Razorpay;
+
+    render(<PatientBookingReviewClient appointmentId="appt-99" />);
+    const payButton = await screen.findByRole('button', { name: /Proceed to Payment/i });
+    fireEvent.click(payButton);
+
+    await waitFor(() => {
+      expect(toastInfoMock).toHaveBeenCalledWith(
+        'Payment checkout closed',
+        expect.stringMatching(/Check Payment Status/i),
+      );
+      expect(reportFailureMock).toHaveBeenCalledWith({
+        appointmentId: 'appt-99',
+        razorpayOrderId: 'order_fail_case',
+        code: 'GATEWAY_ERROR',
+        description: 'Bank declined transaction',
+      });
+    });
+
+    // Simulate payment succeeding inside checkout while /verify callback throws network error -> error guidance shown
+    verifyPaymentMock.mockRejectedValueOnce(new Error('Network timeout during verify'));
+    class MockRazorpayCallbackFail {
+      private opts: {
+        handler: (p: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => void;
+      };
+      constructor(opts: {
+        handler: (p: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => void;
+      }) {
+        this.opts = opts;
+      }
+      on() {}
+      open() {
+        this.opts.handler({
+          razorpay_order_id: 'order_fail_case',
+          razorpay_payment_id: 'pay_net_err',
+          razorpay_signature: 'sig_ok',
+        });
+      }
+    }
+    window.Razorpay = MockRazorpayCallbackFail as unknown as typeof window.Razorpay;
+    fireEvent.click(screen.getByRole('button', { name: /Proceed to Payment/i }));
+
+    await waitFor(() => {
+      expect(toastErrorMock).toHaveBeenCalledWith(
+        'Payment verification error',
+        expect.stringMatching(/Check Payment Status/i),
+      );
+    });
   });
 });

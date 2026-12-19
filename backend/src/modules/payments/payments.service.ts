@@ -238,6 +238,19 @@ export class PaymentsService {
         nextAppointmentStatus = 'CONFIRMED';
       } else {
         slotClaimNote = 'Payment captured after slot was claimed by another booking; refund required';
+        await trx('appointment_status_history').insert({
+          appointment_id: appt.id,
+          from_status: appt.status,
+          to_status: appt.status,
+          changed_by: actorUserId ?? null,
+          reason: slotClaimNote,
+          metadata: JSON.stringify({
+            razorpayOrderId: paymentRow.razorpay_order_id,
+            razorpayPaymentId: rzpPayment.id,
+            slotId: slot.id,
+            slotStatus: slot.status,
+          }),
+        });
         logger.error(
           {
             appointmentId: appt.id,
@@ -1065,46 +1078,64 @@ export class PaymentsService {
             : null;
 
           const existingRefund = refundId
-            ? await trx('refunds').where({ razorpay_refund_id: refundId }).first<{ id: string }>()
+            ? await trx('refunds')
+                .where({ razorpay_refund_id: refundId })
+                .first<{ id: string; status: RefundStatus }>('id', 'status')
             : undefined;
           const linkedLocalRefund =
             !existingRefund && hmsRefundId
               ? await trx('refunds')
                   .where({ id: hmsRefundId, payment_id: paymentRow.id })
-                  .first<{ id: string }>()
+                  .first<{ id: string; status: RefundStatus }>('id', 'status')
               : undefined;
 
           const matchedRefund = existingRefund ?? linkedLocalRefund;
 
           if (matchedRefund) {
-            await trx('refunds')
-              .where({ id: matchedRefund.id })
-              .update({
-                razorpay_refund_id: refundId || undefined,
+            if (matchedRefund.status === 'PROCESSED' && nextRefundStatus !== 'PROCESSED') {
+              // Out-of-order refund.created or refund.failed must never regress a processed refund
+              finalProcessingStatus = 'IGNORED';
+            } else {
+              await trx('refunds')
+                .where({ id: matchedRefund.id })
+                .update({
+                  razorpay_refund_id: refundId || undefined,
+                  status: nextRefundStatus,
+                  processed_at: nextRefundStatus === 'PROCESSED' ? trx.fn.now() : null,
+                });
+              await this.syncPaymentRefundStatusInTrx(trx, paymentRow);
+              if (nextRefundStatus === 'PROCESSED' && refundAmount > 0) {
+                processedRefundNotif = {
+                  appointmentId: paymentRow.appointment_id,
+                  refundAmountPaise: refundAmount,
+                  razorpayRefundId: refundId || null,
+                };
+              }
+              finalProcessingStatus = 'PROCESSED';
+            }
+          } else {
+            if (refundId && refundAmount > 0) {
+              await trx('refunds').insert({
+                payment_id: paymentRow.id,
+                appointment_id: paymentRow.appointment_id,
+                razorpay_refund_id: refundId,
+                amount_paise: refundAmount,
                 status: nextRefundStatus,
+                reason: `Synced from Razorpay webhook (${eventType})`,
                 processed_at: nextRefundStatus === 'PROCESSED' ? trx.fn.now() : null,
               });
-          } else if (refundId && refundAmount > 0) {
-            await trx('refunds').insert({
-              payment_id: paymentRow.id,
-              appointment_id: paymentRow.appointment_id,
-              razorpay_refund_id: refundId,
-              amount_paise: refundAmount,
-              status: nextRefundStatus,
-              reason: `Synced from Razorpay webhook (${eventType})`,
-              processed_at: nextRefundStatus === 'PROCESSED' ? trx.fn.now() : null,
-            });
-          }
+            }
 
-          await this.syncPaymentRefundStatusInTrx(trx, paymentRow);
-          if (nextRefundStatus === 'PROCESSED' && refundAmount > 0) {
-            processedRefundNotif = {
-              appointmentId: paymentRow.appointment_id,
-              refundAmountPaise: refundAmount,
-              razorpayRefundId: refundId || null,
-            };
+            await this.syncPaymentRefundStatusInTrx(trx, paymentRow);
+            if (nextRefundStatus === 'PROCESSED' && refundAmount > 0) {
+              processedRefundNotif = {
+                appointmentId: paymentRow.appointment_id,
+                refundAmountPaise: refundAmount,
+                razorpayRefundId: refundId || null,
+              };
+            }
+            finalProcessingStatus = 'PROCESSED';
           }
-          finalProcessingStatus = 'PROCESSED';
         }
       }
 
