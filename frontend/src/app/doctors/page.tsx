@@ -8,12 +8,25 @@ import type {
   PublicDoctorSummary,
   SpecializationItem,
 } from '@hms/shared';
+import { PublicHeader } from '@/components/PublicHeader';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardFooter } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ApiClientError } from '@/lib/api-client';
 import { formatAppointmentDate, formatCurrencyFromPaise } from '@/lib/format';
 import { doctorService } from '@/services/doctor.service';
 
 type AvailabilityFilter = '' | 'any' | 'today' | 'next_3_days' | 'next_7_days';
 type SortOption = 'experience_desc' | 'fee_asc' | 'fee_desc' | 'next_available';
+
+const SELECT_CLASSES =
+  'flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm text-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1';
 
 export default function PublicDoctorsDirectoryPage() {
   const [doctors, setDoctors] = useState<PaginatedResponse<PublicDoctorSummary> | null>(null);
@@ -49,9 +62,13 @@ export default function PublicDoctorsDirectoryPage() {
     setError(null);
     try {
       const minFeePaise =
-        minFeeRupees.trim() !== '' ? Math.max(0, Math.round(Number(minFeeRupees) * 100)) : undefined;
+        minFeeRupees.trim() !== ''
+          ? Math.max(0, Math.round(Number(minFeeRupees) * 100))
+          : undefined;
       const maxFeePaise =
-        maxFeeRupees.trim() !== '' ? Math.max(0, Math.round(Number(maxFeeRupees) * 100)) : undefined;
+        maxFeeRupees.trim() !== ''
+          ? Math.max(0, Math.round(Number(maxFeeRupees) * 100))
+          : undefined;
 
       const res = await doctorService.listPublicDoctors({
         q: q.trim() || undefined,
@@ -70,7 +87,17 @@ export default function PublicDoctorsDirectoryPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [availability, availableDate, location, maxFeeRupees, minFeeRupees, page, q, sort, specialization]);
+  }, [
+    availability,
+    availableDate,
+    location,
+    maxFeeRupees,
+    minFeeRupees,
+    page,
+    q,
+    sort,
+    specialization,
+  ]);
 
   useEffect(() => {
     void loadDoctors();
@@ -95,312 +122,284 @@ export default function PublicDoctorsDirectoryPage() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
-          <Link href="/" className="text-lg font-bold text-teal-700">
-            HMS Health
-          </Link>
-          <div className="flex items-center gap-4 text-sm font-medium">
-            <Link href="/login" className="text-slate-700 hover:text-teal-700">
-              Sign in
-            </Link>
-            <Link
-              href="/register"
-              className="rounded-lg bg-teal-700 px-4 py-2 text-white hover:bg-teal-800"
-            >
-              Register
-            </Link>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen bg-background">
+      <PublicHeader />
 
-      <main className="mx-auto max-w-6xl px-4 py-10">
-        <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+        <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <h1 className="text-3xl font-bold text-slate-900">Find Verified Doctors</h1>
-            <p className="mt-1 text-sm text-slate-600">
-              Search by doctor name, specialization, clinic location, consultation fee, and real-time
-              availability.
+            <h1 className="text-3xl font-bold text-navy">Find Verified Doctors</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Search by doctor name, specialization, clinic location, consultation fee, and
+              real-time availability.
             </p>
           </div>
           {doctors && (
-            <div className="text-sm font-medium text-slate-600">
+            <Badge variant="navy" className="w-fit px-3 py-1 text-xs tabular-nums">
               {doctors.pagination.total} doctor{doctors.pagination.total === 1 ? '' : 's'} found
-            </div>
+            </Badge>
           )}
         </div>
 
-        <form
-          onSubmit={handleFilterSubmit}
-          className="mb-8 space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-        >
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Doctor name, clinic, or treatment..."
-                aria-label="Search by doctor name or treatment"
-                className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm"
-              />
-            </div>
+        <Card className="mb-8">
+          <CardContent className="p-5">
+            <form onSubmit={handleFilterSubmit} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    type="text"
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder="Doctor name, clinic, or treatment..."
+                    aria-label="Search by doctor name or treatment"
+                    className="pl-9"
+                  />
+                </div>
 
-            <select
-              value={specialization}
-              onChange={(e) => {
-                setSpecialization(e.target.value);
-                setPage(1);
-              }}
-              aria-label="Filter by specialization"
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-            >
-              <option value="">All specializations</option>
-              {specializations.map((spec) => (
-                <option key={spec.id} value={spec.slug}>
-                  {spec.name}
-                </option>
-              ))}
-            </select>
+                <select
+                  value={specialization}
+                  onChange={(e) => {
+                    setSpecialization(e.target.value);
+                    setPage(1);
+                  }}
+                  aria-label="Filter by specialization"
+                  className={SELECT_CLASSES}
+                >
+                  <option value="">All specializations</option>
+                  {specializations.map((spec) => (
+                    <option key={spec.id} value={spec.slug}>
+                      {spec.name}
+                    </option>
+                  ))}
+                </select>
 
-            <div>
-              <input
-                type="text"
-                list="hms-doctor-locations"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder="City, state, or clinic area..."
-                aria-label="Filter by location"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <datalist id="hms-doctor-locations">
-                {locations.map((loc) => (
-                  <option key={`${loc.city}-${loc.state}`} value={loc.city}>
-                    {loc.city}, {loc.state}
-                  </option>
-                ))}
-              </datalist>
-            </div>
+                <div>
+                  <Input
+                    type="text"
+                    list="hms-doctor-locations"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    placeholder="City, state, or clinic area..."
+                    aria-label="Filter by location"
+                  />
+                  <datalist id="hms-doctor-locations">
+                    {locations.map((loc) => (
+                      <option key={`${loc.city}-${loc.state}`} value={loc.city}>
+                        {loc.city}, {loc.state}
+                      </option>
+                    ))}
+                  </datalist>
+                </div>
 
-            <select
-              value={availability}
-              onChange={(e) => {
-                setAvailability(e.target.value as AvailabilityFilter);
-                if (e.target.value) setAvailableDate('');
-                setPage(1);
-              }}
-              aria-label="Filter by availability"
-              className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-            >
-              <option value="">Any availability</option>
-              <option value="today">Available today</option>
-              <option value="next_3_days">Available next 3 days</option>
-              <option value="next_7_days">Available next 7 days</option>
-              <option value="any">Has upcoming open slots</option>
-            </select>
-          </div>
+                <select
+                  value={availability}
+                  onChange={(e) => {
+                    setAvailability(e.target.value as AvailabilityFilter);
+                    if (e.target.value) setAvailableDate('');
+                    setPage(1);
+                  }}
+                  aria-label="Filter by availability"
+                  className={SELECT_CLASSES}
+                >
+                  <option value="">Any availability</option>
+                  <option value="today">Available today</option>
+                  <option value="next_3_days">Available next 3 days</option>
+                  <option value="next_7_days">Available next 7 days</option>
+                  <option value="any">Has upcoming open slots</option>
+                </select>
+              </div>
 
-          <div className="grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-5">
-            <div>
-              <label className="block text-xs font-medium text-slate-600">Min Fee (INR)</label>
-              <input
-                type="number"
-                min={0}
-                value={minFeeRupees}
-                onChange={(e) => setMinFeeRupees(e.target.value)}
-                placeholder="0"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </div>
+              <Separator />
 
-            <div>
-              <label className="block text-xs font-medium text-slate-600">Max Fee (INR)</label>
-              <input
-                type="number"
-                min={0}
-                value={maxFeeRupees}
-                onChange={(e) => setMaxFeeRupees(e.target.value)}
-                placeholder="Any"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <FormField label="Min Fee (INR)" htmlFor="filter-min-fee">
+                  <Input
+                    id="filter-min-fee"
+                    type="number"
+                    min={0}
+                    value={minFeeRupees}
+                    onChange={(e) => setMinFeeRupees(e.target.value)}
+                    placeholder="0"
+                  />
+                </FormField>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-600">Specific Date</label>
-              <input
-                type="date"
-                value={availableDate}
-                onChange={(e) => {
-                  setAvailableDate(e.target.value);
-                  if (e.target.value) setAvailability('');
-                  setPage(1);
-                }}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
-              />
-            </div>
+                <FormField label="Max Fee (INR)" htmlFor="filter-max-fee">
+                  <Input
+                    id="filter-max-fee"
+                    type="number"
+                    min={0}
+                    value={maxFeeRupees}
+                    onChange={(e) => setMaxFeeRupees(e.target.value)}
+                    placeholder="Any"
+                  />
+                </FormField>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-600">Sort By</label>
-              <select
-                value={sort}
-                onChange={(e) => {
-                  setSort(e.target.value as SortOption);
-                  setPage(1);
-                }}
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-              >
-                <option value="experience_desc">Most Experienced</option>
-                <option value="next_available">Soonest Available</option>
-                <option value="fee_asc">Fee: Low to High</option>
-                <option value="fee_desc">Fee: High to Low</option>
-              </select>
-            </div>
+                <FormField label="Specific Date" htmlFor="filter-specific-date">
+                  <Input
+                    id="filter-specific-date"
+                    type="date"
+                    value={availableDate}
+                    onChange={(e) => {
+                      setAvailableDate(e.target.value);
+                      if (e.target.value) setAvailability('');
+                      setPage(1);
+                    }}
+                  />
+                </FormField>
 
-            <div className="flex items-end gap-2">
-              <button
-                type="submit"
-                className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
-              >
-                <SlidersHorizontal className="h-4 w-4" />
-                Apply
-              </button>
-              <button
-                type="button"
-                onClick={handleClearFilters}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Reset
-              </button>
-            </div>
-          </div>
-        </form>
+                <FormField label="Sort By" htmlFor="filter-sort">
+                  <select
+                    id="filter-sort"
+                    value={sort}
+                    onChange={(e) => {
+                      setSort(e.target.value as SortOption);
+                      setPage(1);
+                    }}
+                    className={SELECT_CLASSES}
+                  >
+                    <option value="experience_desc">Most Experienced</option>
+                    <option value="next_available">Soonest Available</option>
+                    <option value="fee_asc">Fee: Low to High</option>
+                    <option value="fee_desc">Fee: High to Low</option>
+                  </select>
+                </FormField>
+
+                <div className="flex items-end gap-2">
+                  <Button type="submit" className="flex-1">
+                    <SlidersHorizontal className="h-4 w-4" />
+                    <span>Apply</span>
+                  </Button>
+                  <Button type="button" variant="outline" onClick={handleClearFilters}>
+                    Reset
+                  </Button>
+                </div>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
 
         {error && (
-          <div className="mb-6 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-            {error}
-          </div>
+          <Alert variant="destructive" className="mb-6">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         )}
 
         {isLoading ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="h-60 animate-pulse rounded-2xl border border-slate-200 bg-white"
-              />
+              <Skeleton key={i} className="h-60 w-full rounded-xl" />
             ))}
           </div>
         ) : !doctors || doctors.items.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-            <h2 className="text-base font-semibold text-slate-900">No doctors matched your search</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Try broadening your fee range, location, or availability filters.
-            </p>
-            <button
-              type="button"
-              onClick={handleClearFilters}
-              className="mt-4 rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Clear All Filters
-            </button>
-          </div>
+          <EmptyState
+            icon={<Stethoscope className="h-5 w-5" />}
+            title="No doctors matched your search"
+            description="Try broadening your fee range, location, or availability filters."
+            action={
+              <Button type="button" variant="outline" onClick={handleClearFilters}>
+                Clear All Filters
+              </Button>
+            }
+          />
         ) : (
           <div className="space-y-6">
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {doctors.items.map((doc) => (
-                <div
+                <Card
                   key={doc.id}
-                  className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-teal-300"
+                  className="flex flex-col justify-between transition-colors hover:border-primary/40"
                 >
-                  <div>
+                  <CardContent className="p-5">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <h2 className="text-lg font-semibold text-slate-900">{doc.fullName}</h2>
-                        <p className="mt-0.5 flex items-center gap-1.5 text-sm font-medium text-teal-700">
-                          <Stethoscope className="h-4 w-4" />
+                        <h2 className="text-lg font-semibold text-navy">{doc.fullName}</h2>
+                        <p className="mt-0.5 flex items-center gap-1.5 text-sm font-medium text-primary">
+                          <Stethoscope className="h-4 w-4 shrink-0" />
                           <span>{doc.primarySpecialization ?? 'General Practice'}</span>
                         </p>
                       </div>
-                      <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                      <Badge variant="neutral" className="shrink-0 tabular-nums">
                         {doc.experienceYears} yrs exp
-                      </span>
+                      </Badge>
                     </div>
 
-                    <div className="mt-3 flex items-start gap-1.5 text-xs text-slate-600">
-                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <div className="mt-3 flex items-start gap-1.5 text-xs text-muted-foreground">
+                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
                       <span>
                         {doc.clinicName} · {doc.city}, {doc.state}
                       </span>
                     </div>
 
-                    <div className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
-                      <Clock className="h-3.5 w-3.5 text-slate-400" />
+                    <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <Clock className="h-3.5 w-3.5 shrink-0" />
                       <span>
                         {doc.consultationDurationMins} min · {doc.languagesSpoken.join(', ')}
                       </span>
                     </div>
 
-                    <div className="mt-3">
+                    <div className="mt-3.5">
                       {doc.isAcceptingBookings && doc.nextAvailableSlotUtc ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800">
+                        <Badge variant="teal" className="gap-1.5 py-1">
                           <Calendar className="h-3.5 w-3.5" />
-                          Available from {formatAppointmentDate(doc.nextAvailableSlotUtc)}
-                        </span>
+                          <span>
+                            Available from {formatAppointmentDate(doc.nextAvailableSlotUtc)}
+                          </span>
+                        </Badge>
                       ) : doc.isAcceptingBookings ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800">
+                        <Badge variant="teal" className="gap-1.5 py-1">
                           <Calendar className="h-3.5 w-3.5" />
-                          Open for token booking
-                        </span>
+                          <span>Open for token booking</span>
+                        </Badge>
                       ) : (
-                        <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">
+                        <Badge variant="neutral" className="py-1">
                           Currently paused
-                        </span>
+                        </Badge>
                       )}
                     </div>
-                  </div>
+                  </CardContent>
 
-                  <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
+                  <CardFooter className="flex items-center justify-between border-t border-border/80 bg-muted/25 px-5 py-3.5">
                     <div>
-                      <div className="text-xs text-slate-500">Consultation Fee</div>
-                      <div className="text-base font-bold text-slate-900">
+                      <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                        Consultation Fee
+                      </div>
+                      <div className="tabular-metric text-base font-bold text-navy">
                         {formatCurrencyFromPaise(doc.consultationFeePaise)}
                       </div>
                     </div>
-                    <Link
-                      href={`/doctors/${doc.slug}`}
-                      className="rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800"
-                    >
-                      View Profile
-                    </Link>
-                  </div>
-                </div>
+                    <Button asChild size="sm">
+                      <Link href={`/doctors/${doc.slug}`}>View Profile</Link>
+                    </Button>
+                  </CardFooter>
+                </Card>
               ))}
             </div>
 
             {doctors.pagination.totalPages > 1 && (
-              <div className="flex items-center justify-between text-sm text-slate-600">
+              <div className="flex items-center justify-between text-sm text-muted-foreground">
                 <span>
                   Page {doctors.pagination.page} of {doctors.pagination.totalPages}
                 </span>
                 <div className="flex gap-2">
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 disabled:opacity-50"
                   >
                     Previous
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     disabled={page >= doctors.pagination.totalPages}
                     onClick={() => setPage((p) => p + 1)}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 disabled:opacity-50"
                   >
                     Next
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}

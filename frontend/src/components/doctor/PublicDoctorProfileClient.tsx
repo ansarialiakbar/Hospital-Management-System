@@ -3,10 +3,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Calendar, CheckCircle2, Clock } from 'lucide-react';
+import { Calendar, CheckCircle2, Clock, Stethoscope } from 'lucide-react';
 import type { PublicDoctorDetail, PublicDoctorSession } from '@hms/shared';
-import { DoctorPublicProfileView } from '@/components/doctor/DoctorPublicProfileView';
+import { PublicHeader } from '@/components/PublicHeader';
 import { useToast } from '@/components/ToastProvider';
+import { DoctorPublicProfileView } from '@/components/doctor/DoctorPublicProfileView';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/useAuth';
 import { ApiClientError } from '@/lib/api-client';
 import {
@@ -14,6 +25,7 @@ import {
   formatAppointmentTimeRange,
   formatCurrencyFromPaise,
 } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { bookingService } from '@/services/booking.service';
 import { doctorService } from '@/services/doctor.service';
 
@@ -21,6 +33,9 @@ interface PublicDoctorProfileClientProps {
   slug: string;
   initialDoctor: PublicDoctorDetail | null;
 }
+
+const SELECT_CLASSES =
+  'flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1.5 text-sm text-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1';
 
 export function PublicDoctorProfileClient({
   slug,
@@ -154,34 +169,28 @@ export function PublicDoctorProfileClient({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
-          <Link href="/" className="text-lg font-bold text-teal-700">
-            HMS Health
-          </Link>
-          <Link href="/doctors" className="text-sm font-medium text-teal-700 hover:underline">
-            ← All Doctors
-          </Link>
-        </div>
-      </header>
+    <div className="min-h-screen bg-background">
+      <PublicHeader showBackToDirectory />
 
-      <main className="mx-auto max-w-5xl px-4 py-10">
+      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
         {isLoading ? (
-          <div className="h-72 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-        ) : error || !doctor ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center">
-            <h1 className="text-xl font-bold text-slate-900">Doctor Profile Unavailable</h1>
-            <p className="mt-2 text-sm text-slate-600">
-              {error ?? 'This doctor profile could not be found or is pending verification.'}
-            </p>
-            <Link
-              href="/doctors"
-              className="mt-5 inline-block rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
-            >
-              Browse Verified Doctors
-            </Link>
+          <div className="space-y-4">
+            <Skeleton className="h-56 w-full rounded-xl" />
+            <Skeleton className="h-64 w-full rounded-xl" />
           </div>
+        ) : error || !doctor ? (
+          <EmptyState
+            icon={<Stethoscope className="h-5 w-5" />}
+            title="Doctor Profile Unavailable"
+            description={
+              error ?? 'This doctor profile could not be found or is pending verification.'
+            }
+            action={
+              <Button asChild>
+                <Link href="/doctors">Browse Verified Doctors</Link>
+              </Button>
+            }
+          />
         ) : (
           <div className="space-y-6">
             <DoctorPublicProfileView
@@ -207,215 +216,220 @@ export function PublicDoctorProfileClient({
               }}
             />
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-4">
+            <Card>
+              <CardHeader className="flex flex-col gap-4 pb-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <h2 className="flex items-center gap-2 text-lg font-semibold text-slate-900">
-                    <Calendar className="h-5 w-5 text-teal-700" />
-                    Available Dates &amp; Clinic Sessions
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
+                  <CardTitle className="flex items-center gap-2 text-lg">
+                    <Calendar className="h-5 w-5 text-primary" />
+                    <span>Available Dates &amp; Clinic Sessions</span>
+                  </CardTitle>
+                  <CardDescription>
                     Clinic hours shown in {doctor.timezone}. Select a date and session to receive
                     your sequential token number.
-                  </p>
+                  </CardDescription>
                 </div>
-                <input
+                <Input
                   type="date"
                   value={selectedDate}
                   min={minDate || undefined}
                   onChange={(e) => setSelectedDate(e.target.value)}
                   aria-label="Choose appointment date"
-                  className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  className="w-full sm:w-44"
                 />
-              </div>
+              </CardHeader>
 
-              {doctor.availableDates.length > 0 && (
-                <div className="mt-4">
-                  <div className="mb-2 text-xs font-medium text-slate-600">
-                    Upcoming dates doctor is available:
+              <CardContent className="space-y-5">
+                {doctor.availableDates.length > 0 && (
+                  <div>
+                    <div className="mb-2 text-xs font-medium text-muted-foreground">
+                      Upcoming dates doctor is available:
+                    </div>
+                    <div className="flex gap-2 overflow-x-auto pb-1">
+                      {doctor.availableDates.slice(0, 14).map((d) => {
+                        const active = selectedDate === d.date;
+                        return (
+                          <button
+                            key={d.date}
+                            type="button"
+                            onClick={() => setSelectedDate(d.date)}
+                            className={cn(
+                              'shrink-0 rounded-xl border px-3 py-2 text-left text-xs transition-colors',
+                              active
+                                ? 'border-primary bg-accent text-navy shadow-sm'
+                                : 'border-border bg-card text-foreground hover:border-slate-300',
+                            )}
+                          >
+                            <div className="font-semibold">
+                              {formatAppointmentDate(`${d.date}T00:00:00Z`, 'UTC')}
+                            </div>
+                            <div className="text-[11px] font-medium text-primary">Available</div>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="flex gap-2 overflow-x-auto pb-1">
-                    {doctor.availableDates.slice(0, 14).map((d) => {
-                      const active = selectedDate === d.date;
-                      return (
-                        <button
-                          key={d.date}
-                          type="button"
-                          onClick={() => setSelectedDate(d.date)}
-                          className={`shrink-0 rounded-xl border px-3 py-2 text-left text-xs transition ${
-                            active
-                              ? 'border-teal-600 bg-teal-50 text-teal-900'
-                              : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
-                          }`}
-                        >
-                          <div className="font-semibold">
-                            {formatAppointmentDate(`${d.date}T00:00:00Z`, 'UTC')}
-                          </div>
-                          <div className="text-[11px] font-medium text-teal-700">Available</div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
+                )}
 
-              {isLoadingSessions ? (
-                <div className="mt-4 h-20 animate-pulse rounded-xl bg-slate-100" />
-              ) : !doctor.isAcceptingBookings ? (
-                <p className="mt-4 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
-                  This doctor is currently not accepting new bookings.
-                </p>
-              ) : sessions.length === 0 ? (
-                <div className="mt-4 rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600">
-                  No clinic sessions scheduled on {selectedDate}. Select another date above.
-                </div>
-              ) : (
-                <div className="mt-4 space-y-6">
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {sessions.map((clinicSession) => {
-                      const isSelected = selectedAvailabilityId === clinicSession.availabilityId;
-                      return (
-                        <button
-                          key={clinicSession.availabilityId}
-                          type="button"
-                          aria-pressed={isSelected}
-                          onClick={() => setSelectedAvailabilityId(clinicSession.availabilityId)}
-                          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition ${
-                            isSelected
-                              ? 'border-teal-700 bg-teal-700 text-white shadow-sm'
-                              : 'border-teal-200 bg-teal-50/60 text-teal-900 hover:border-teal-400 hover:bg-teal-100/70'
-                          }`}
-                        >
-                          <div>
-                            <div className="text-sm font-semibold">{clinicSession.label}</div>
-                            <div
-                              className={`mt-0.5 flex items-center gap-1.5 text-xs ${
-                                isSelected ? 'text-teal-50' : 'text-teal-800'
-                              }`}
-                            >
-                              <Clock className="h-3.5 w-3.5" />
-                              <span>
-                                {formatAppointmentTimeRange(
-                                  clinicSession.startTimeUtc,
-                                  clinicSession.endTimeUtc,
-                                  doctor.timezone,
+                {isLoadingSessions ? (
+                  <Skeleton className="h-24 w-full rounded-xl" />
+                ) : !doctor.isAcceptingBookings ? (
+                  <Alert variant="warning">
+                    <AlertDescription>
+                      This doctor is currently not accepting new bookings.
+                    </AlertDescription>
+                  </Alert>
+                ) : sessions.length === 0 ? (
+                  <EmptyState
+                    title={`No clinic sessions scheduled on ${selectedDate}`}
+                    description="Select another upcoming date above to view available sessions."
+                    className="py-7"
+                  />
+                ) : (
+                  <div className="space-y-6">
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {sessions.map((clinicSession) => {
+                        const isSelected = selectedAvailabilityId === clinicSession.availabilityId;
+                        return (
+                          <button
+                            key={clinicSession.availabilityId}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => setSelectedAvailabilityId(clinicSession.availabilityId)}
+                            className={cn(
+                              'flex items-center justify-between gap-3 rounded-xl border px-4 py-3.5 text-left transition-colors',
+                              isSelected
+                                ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                                : 'border-teal-200 bg-accent/60 text-navy hover:bg-accent',
+                            )}
+                          >
+                            <div>
+                              <div className="text-sm font-semibold">{clinicSession.label}</div>
+                              <div
+                                className={cn(
+                                  'mt-0.5 flex items-center gap-1.5 text-xs',
+                                  isSelected ? 'text-teal-50' : 'text-primary',
                                 )}
+                              >
+                                <Clock className="h-3.5 w-3.5" />
+                                <span>
+                                  {formatAppointmentTimeRange(
+                                    clinicSession.startTimeUtc,
+                                    clinicSession.endTimeUtc,
+                                    doctor.timezone,
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+                            <Badge
+                              variant={isSelected ? 'outline' : 'teal'}
+                              className={cn(
+                                isSelected && 'border-white/40 bg-white/15 text-white',
+                              )}
+                            >
+                              Token Queue
+                            </Badge>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="rounded-xl border border-border bg-muted/40 p-5">
+                      <h3 className="text-sm font-semibold text-navy">Appointment Details</h3>
+
+                      <div className="mt-4 grid gap-4 md:grid-cols-2">
+                        <FormField
+                          label="Consultation Service (Optional)"
+                          htmlFor="booking-service"
+                        >
+                          <select
+                            id="booking-service"
+                            value={selectedServiceId}
+                            onChange={(e) => setSelectedServiceId(e.target.value)}
+                            className={SELECT_CLASSES}
+                          >
+                            <option value="">
+                              Standard Consultation (
+                              {formatCurrencyFromPaise(doctor.consultationFeePaise)} ·{' '}
+                              {doctor.consultationDurationMins} mins)
+                            </option>
+                            {activeServices.map((srv) => (
+                              <option key={srv.id} value={srv.id}>
+                                {srv.name} (
+                                {formatCurrencyFromPaise(
+                                  srv.feePaise ?? doctor.consultationFeePaise,
+                                )}{' '}
+                                · {srv.durationMins ?? doctor.consultationDurationMins} mins)
+                              </option>
+                            ))}
+                          </select>
+                        </FormField>
+
+                        <FormField label="Reason for Visit (Optional)" htmlFor="booking-reason">
+                          <Textarea
+                            id="booking-reason"
+                            rows={2}
+                            maxLength={500}
+                            value={reasonForVisit}
+                            onChange={(e) => setReasonForVisit(e.target.value)}
+                            placeholder="Briefly describe symptoms or consultation purpose..."
+                            className="min-h-[68px]"
+                          />
+                        </FormField>
+                      </div>
+
+                      <Separator className="my-4" />
+
+                      <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div className="text-xs text-muted-foreground">
+                          {selectedSession ? (
+                            <div className="flex items-center gap-1.5 font-medium text-navy">
+                              <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
+                              <span>
+                                {selectedSession.label}:{' '}
+                                {formatAppointmentDate(
+                                  selectedSession.startTimeUtc,
+                                  doctor.timezone,
+                                )}{' '}
+                                ·{' '}
+                                {formatAppointmentTimeRange(
+                                  selectedSession.startTimeUtc,
+                                  selectedSession.endTimeUtc,
+                                  doctor.timezone,
+                                )}{' '}
+                                · Fee: {formatCurrencyFromPaise(estimatedFeePaise)} (Token issued on
+                                confirmation)
                               </span>
                             </div>
-                          </div>
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                              isSelected
-                                ? 'bg-white/20 text-white'
-                                : 'bg-white text-teal-800'
-                            }`}
-                          >
-                            Token Queue
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                          ) : (
+                            <span>Select a clinic session above to book your token.</span>
+                          )}
+                        </div>
 
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-5">
-                    <h3 className="text-sm font-semibold text-slate-900">Appointment Details</h3>
-
-                    <div className="mt-4 grid gap-4 md:grid-cols-2">
-                      <div>
-                        <label
-                          htmlFor="booking-service"
-                          className="block text-xs font-medium text-slate-700"
+                        <Button
+                          type="button"
+                          size="lg"
+                          disabled={
+                            !selectedSession ||
+                            isReserving ||
+                            isAuthLoading ||
+                            (session !== null && session.user.role !== 'PATIENT')
+                          }
+                          onClick={() => void handleReserveClick()}
                         >
-                          Consultation Service (Optional)
-                        </label>
-                        <select
-                          id="booking-service"
-                          value={selectedServiceId}
-                          onChange={(e) => setSelectedServiceId(e.target.value)}
-                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
-                        >
-                          <option value="">
-                            Standard Consultation ({formatCurrencyFromPaise(doctor.consultationFeePaise)} ·{' '}
-                            {doctor.consultationDurationMins} mins)
-                          </option>
-                          {activeServices.map((srv) => (
-                            <option key={srv.id} value={srv.id}>
-                              {srv.name} (
-                              {formatCurrencyFromPaise(
-                                srv.feePaise ?? doctor.consultationFeePaise,
-                              )}{' '}
-                              · {srv.durationMins ?? doctor.consultationDurationMins} mins)
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="booking-reason"
-                          className="block text-xs font-medium text-slate-700"
-                        >
-                          Reason for Visit (Optional)
-                        </label>
-                        <textarea
-                          id="booking-reason"
-                          rows={2}
-                          maxLength={500}
-                          value={reasonForVisit}
-                          onChange={(e) => setReasonForVisit(e.target.value)}
-                          placeholder="Briefly describe symptoms or consultation purpose..."
-                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus:border-teal-600 focus:outline-none focus:ring-1 focus:ring-teal-600"
-                        />
+                          {isReserving
+                            ? 'Preparing Booking...'
+                            : !session && !isAuthLoading
+                              ? 'Sign in to Book & Get Token'
+                              : session && session.user.role !== 'PATIENT'
+                                ? 'Patient Account Required'
+                                : 'Review & Get Token'}
+                        </Button>
                       </div>
                     </div>
-
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-4">
-                      <div className="text-xs text-slate-700">
-                        {selectedSession ? (
-                          <div className="flex items-center gap-1.5 font-medium text-teal-900">
-                            <CheckCircle2 className="h-4 w-4 text-teal-700" />
-                            <span>
-                              {selectedSession.label}:{' '}
-                              {formatAppointmentDate(selectedSession.startTimeUtc, doctor.timezone)}{' '}
-                              ·{' '}
-                              {formatAppointmentTimeRange(
-                                selectedSession.startTimeUtc,
-                                selectedSession.endTimeUtc,
-                                doctor.timezone,
-                              )}{' '}
-                              · Fee: {formatCurrencyFromPaise(estimatedFeePaise)} (Token issued on
-                              confirmation)
-                            </span>
-                          </div>
-                        ) : (
-                          <span>Select a clinic session above to book your token.</span>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        disabled={
-                          !selectedSession ||
-                          isReserving ||
-                          isAuthLoading ||
-                          (session !== null && session.user.role !== 'PATIENT')
-                        }
-                        onClick={() => void handleReserveClick()}
-                        className="rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        {isReserving
-                          ? 'Preparing Booking...'
-                          : !session && !isAuthLoading
-                            ? 'Sign in to Book & Get Token'
-                            : session && session.user.role !== 'PATIENT'
-                              ? 'Patient Account Required'
-                              : 'Review & Get Token'}
-                      </button>
-                    </div>
                   </div>
-                </div>
-              )}
-            </section>
+                )}
+              </CardContent>
+            </Card>
           </div>
         )}
       </main>

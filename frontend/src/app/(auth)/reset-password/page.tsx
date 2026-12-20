@@ -5,6 +5,12 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { resetPasswordSchema } from '@hms/shared';
 import { useToast } from '@/components/ToastProvider';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ApiClientError, type FieldErrorMap } from '@/lib/api-client';
 import { authService } from '@/services/auth.service';
 
@@ -66,77 +72,101 @@ function ResetPasswordContent() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <Link href="/login" className="text-sm font-semibold text-teal-700">
-          ← Back to Sign in
-        </Link>
-        <h1 className="mt-4 text-2xl font-bold text-slate-900">Choose a new password</h1>
-
-        {successMessage && (
-          <div className="mt-4 rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800">
-            {successMessage}{' '}
-            <Link href="/login" className="font-semibold underline">
-              Sign in now
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
+      <Card className="w-full max-w-md shadow-elevated">
+        <CardHeader className="space-y-3 pb-4">
+          <div className="flex items-center justify-between">
+            <Link
+              href="/login"
+              className="text-sm font-semibold text-primary hover:underline"
+            >
+              ← Back to Sign in
             </Link>
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground">
+              H
+            </span>
           </div>
-        )}
-        {error && (
-          <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          {!tokenFromUrl && (
-            <div>
-              <label className="block text-sm font-medium text-slate-700">Reset Token</label>
-              <input
-                type="text"
-                required
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              {fieldErrors.token?.[0] && (
-                <p className="mt-1 text-xs text-rose-600">{fieldErrors.token[0]}</p>
-              )}
-            </div>
-          )}
           <div>
-            <label className="block text-sm font-medium text-slate-700">New Password</label>
-            <input
-              type="password"
-              required
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              placeholder="Min 8 chars, e.g. Strong@123"
-            />
-            {fieldErrors.newPassword?.[0] ? (
-              <p className="mt-1 text-xs text-rose-600">{fieldErrors.newPassword[0]}</p>
-            ) : (
-              <p className="mt-1 text-[11px] text-slate-500">
-                Min 8 characters with uppercase, lowercase, number, and special character.
-              </p>
-            )}
+            <CardTitle className="text-2xl font-bold text-navy">Choose a new password</CardTitle>
+            <CardDescription className="mt-1">
+              Set a strong password for your HMS Health account.
+            </CardDescription>
           </div>
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-          >
-            {isSubmitting ? 'Resetting...' : 'Reset password'}
-          </button>
-        </form>
-      </div>
+        </CardHeader>
+
+        <CardContent>
+          {successMessage && (
+            <Alert variant="success" className="mb-4">
+              <AlertDescription>
+                {successMessage}{' '}
+                <Link href="/login" className="font-semibold underline">
+                  Sign in now
+                </Link>
+              </AlertDescription>
+            </Alert>
+          )}
+          {error && (
+            <Alert variant="destructive" className="mb-4">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {!tokenFromUrl && (
+              <FormField
+                label="Reset Token"
+                htmlFor="reset-token"
+                required
+                error={fieldErrors.token?.[0]}
+              >
+                <Input
+                  id="reset-token"
+                  type="text"
+                  required
+                  aria-invalid={Boolean(fieldErrors.token?.[0])}
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                />
+              </FormField>
+            )}
+
+            <FormField
+              label="New Password"
+              htmlFor="new-password"
+              required
+              error={fieldErrors.newPassword?.[0]}
+              hint="Min 8 characters with uppercase, lowercase, number, and special character."
+            >
+              <Input
+                id="new-password"
+                type="password"
+                required
+                aria-invalid={Boolean(fieldErrors.newPassword?.[0])}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Min 8 chars, e.g. Strong@123"
+              />
+            </FormField>
+
+            <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
+              {isSubmitting ? 'Resetting...' : 'Reset password'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 }
 
 export default function ResetPasswordPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-sm text-slate-600">Loading...</div>}>
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
+          <Skeleton className="h-72 w-full max-w-md rounded-xl" />
+        </div>
+      }
+    >
       <ResetPasswordContent />
     </Suspense>
   );

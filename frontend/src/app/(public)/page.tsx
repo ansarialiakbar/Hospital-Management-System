@@ -1,92 +1,165 @@
 import Link from 'next/link';
+import {
+  Activity,
+  ArrowRight,
+  CalendarCheck2,
+  CreditCard,
+  Search,
+  ShieldCheck,
+  Stethoscope,
+  UserCheck,
+} from 'lucide-react';
+import { PublicHeader } from '@/components/PublicHeader';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen bg-gradient-to-b from-teal-50/70 via-white to-slate-50">
-      <header className="border-b border-slate-200 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
-          <Link href="/" className="text-xl font-bold tracking-tight text-teal-700">
-            HMS Health
-          </Link>
-          <div className="flex items-center gap-3">
-            <Link
-              href="/doctors"
-              className="rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
-            >
-              Find Doctors
-            </Link>
-            <Link
-              href="/login"
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              Sign in
-            </Link>
-            <Link
-              href="/register"
-              className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800"
-            >
-              Get Started
-            </Link>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen bg-background">
+      <PublicHeader />
 
-      <main className="mx-auto max-w-6xl px-4 py-16">
-        <div className="max-w-2xl">
-          <span className="inline-flex items-center rounded-full bg-teal-100 px-3 py-1 text-xs font-semibold text-teal-800">
-            Verified Specialists · Instant Slot Booking · Live Queue
-          </span>
-          <h1 className="mt-4 text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl">
-            Trusted doctor appointments, transparent scheduling, and live clinic queues.
-          </h1>
-          <p className="mt-4 text-lg text-slate-600">
-            Book verified doctors by specialization, location, and real-time availability with secure
-            payments and instant confirmations.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-4">
-            <Link
-              href="/register"
-              className="rounded-xl bg-teal-700 px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-teal-800"
-            >
-              Create Patient Account
-            </Link>
-            <Link
-              href="/register?role=doctor"
-              className="rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-800 shadow-sm hover:bg-slate-50"
-            >
-              Join as a Doctor
-            </Link>
+      <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+        <section className="grid gap-10 lg:grid-cols-12 lg:items-center">
+          <div className="lg:col-span-7">
+            <Badge variant="teal" className="px-3 py-1 text-xs font-semibold">
+              Verified Specialists · Instant Token Booking · Live Queue
+            </Badge>
+            <h1 className="mt-4 text-3xl font-bold tracking-tight text-navy sm:text-5xl sm:leading-[1.12]">
+              Trusted doctor appointments, transparent scheduling, and live clinic queues.
+            </h1>
+            <p className="mt-4 max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+              Book verified doctors by specialization, location, and real-time availability with
+              secure Razorpay checkout and instant confirmations.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Button asChild size="lg">
+                <Link href="/doctors">
+                  <Search className="h-4 w-4" />
+                  <span>Browse Doctors</span>
+                </Link>
+              </Button>
+              <Button asChild variant="navy" size="lg">
+                <Link href="/register">Create Patient Account</Link>
+              </Button>
+              <Button asChild variant="outline" size="lg">
+                <Link href="/register?role=doctor">Join as a Doctor</Link>
+              </Button>
+            </div>
           </div>
-        </div>
+
+          <div className="lg:col-span-5">
+            <Card className="border-border/90 bg-card p-6 shadow-elevated">
+              <div className="text-xs font-semibold uppercase tracking-wider text-primary">
+                Built for Modern Outpatient Care
+              </div>
+              <div className="mt-4 space-y-4">
+                {[
+                  {
+                    icon: UserCheck,
+                    title: 'Admin-Verified Medical Profiles',
+                    desc: 'Every doctor license and clinic address is reviewed before listing.',
+                  },
+                  {
+                    icon: CalendarCheck2,
+                    title: 'Sequential Clinic Token Queue',
+                    desc: 'Pick a clinic session date and receive an automated token upon confirmation.',
+                  },
+                  {
+                    icon: Activity,
+                    title: 'Live Waiting Time Updates',
+                    desc: 'Track patients ahead and approximate wait estimates in real time.',
+                  },
+                  {
+                    icon: CreditCard,
+                    title: 'Protected Checkout & Receipts',
+                    desc: 'Server-verified Razorpay payments, downloadable receipts, and policy refunds.',
+                  },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div key={item.title} className="flex items-start gap-3">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent text-primary">
+                        <Icon className="h-4 w-4" />
+                      </div>
+                      <div>
+                        <div className="text-sm font-semibold text-navy">{item.title}</div>
+                        <p className="text-xs leading-relaxed text-muted-foreground">{item.desc}</p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </Card>
+          </div>
+        </section>
 
         <section className="mt-16 grid gap-6 sm:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-base font-semibold text-slate-900">Patient Portal</h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Manage your profile, upcoming visits, downloadable payment receipts, and live queue wait times.
-            </p>
-            <Link href="/patient" className="mt-4 inline-block text-sm font-medium text-teal-700 hover:underline">
-              Open Patient Portal →
-            </Link>
-          </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-base font-semibold text-slate-900">Doctor Portal</h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Set up verified credentials, clinic details, consultation fees, availability, and daily queues.
-            </p>
-            <Link href="/doctor" className="mt-4 inline-block text-sm font-medium text-teal-700 hover:underline">
-              Open Doctor Portal →
-            </Link>
-          </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-            <h2 className="text-base font-semibold text-slate-900">Admin Governance</h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Verify medical registrations, approve doctor onboarding, and monitor platform audit logs.
-            </p>
-            <Link href="/admin" className="mt-4 inline-block text-sm font-medium text-teal-700 hover:underline">
-              Open Admin Console →
-            </Link>
-          </div>
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-primary">
+                <CalendarCheck2 className="h-4 w-4" />
+              </div>
+              <CardTitle>Patient Portal</CardTitle>
+              <CardDescription>
+                Manage your profile, upcoming visits, downloadable payment receipts, and live queue
+                wait times.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Link
+                href="/patient"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+              >
+                <span>Open Patient Portal</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-primary">
+                <Stethoscope className="h-4 w-4" />
+              </div>
+              <CardTitle>Doctor Portal</CardTitle>
+              <CardDescription>
+                Set up verified credentials, clinic details, consultation fees, availability, and
+                daily queues.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Link
+                href="/doctor"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+              >
+                <span>Open Doctor Portal</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="mb-2 flex h-9 w-9 items-center justify-center rounded-lg bg-accent text-primary">
+                <ShieldCheck className="h-4 w-4" />
+              </div>
+              <CardTitle>Admin Governance</CardTitle>
+              <CardDescription>
+                Verify medical registrations, approve doctor onboarding, and monitor platform audit
+                logs.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Link
+                href="/admin"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+              >
+                <span>Open Admin Console</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </CardContent>
+          </Card>
         </section>
       </main>
     </div>

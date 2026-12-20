@@ -3,6 +3,11 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useToast } from '@/components/ToastProvider';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
 import { ApiClientError } from '@/lib/api-client';
 import { authService } from '@/services/auth.service';
 
@@ -34,51 +39,58 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <Link href="/login" className="text-sm font-semibold text-teal-700">
-          ← Back to Sign in
-        </Link>
-        <h1 className="mt-4 text-2xl font-bold text-slate-900">Reset your password</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Enter your email address and we will send password reset instructions.
-        </p>
-
-        {successMessage && (
-          <div className="mt-4 rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-800">
-            {successMessage}
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
+      <Card className="w-full max-w-md shadow-elevated">
+        <CardHeader className="space-y-3 pb-4">
+          <div className="flex items-center justify-between">
+            <Link
+              href="/login"
+              className="text-sm font-semibold text-primary hover:underline"
+            >
+              ← Back to Sign in
+            </Link>
+            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary text-xs font-bold text-primary-foreground">
+              H
+            </span>
           </div>
-        )}
-        {error && (
-          <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label htmlFor="email" className="block text-sm font-medium text-slate-700">
-              Email address
-            </label>
-            <input
-              id="email"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              placeholder="you@example.com"
-            />
+            <CardTitle className="text-2xl font-bold text-navy">Reset your password</CardTitle>
+            <CardDescription className="mt-1">
+              Enter your email address and we will send password reset instructions.
+            </CardDescription>
           </div>
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            className="w-full rounded-lg bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-          >
-            {isSubmitting ? 'Sending...' : 'Send reset link'}
-          </button>
-        </form>
-      </div>
+        </CardHeader>
+
+        <CardContent>
+          {successMessage && (
+            <Alert variant="success" className="mb-4">
+              <AlertDescription>{successMessage}</AlertDescription>
+            </Alert>
+          )}
+          {error && (
+            <Alert variant="destructive" className="mb-4">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <FormField label="Email address" htmlFor="email" required>
+              <Input
+                id="email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+              />
+            </FormField>
+
+            <Button type="submit" className="w-full" size="lg" disabled={isSubmitting}>
+              {isSubmitting ? 'Sending...' : 'Send reset link'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
     </div>
   );
 }
