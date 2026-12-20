@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { db } from '../config/db';
+import { env } from '../config/env';
+import { getRedisConnection } from '../config/redis';
 import { adminRouter } from '../modules/admin/admin.routes';
 import { appointmentsRouter } from '../modules/appointments/appointments.routes';
 import { authRouter } from '../modules/auth/auth.routes';
@@ -17,13 +19,66 @@ export const apiV1Router = Router();
 apiV1Router.get('/health', async (_req, res) => {
   try {
     await db.raw('SELECT 1');
-    res.json({ success: true, data: { status: 'ok', db: 'connected' } });
+    res.json({
+      success: true,
+      data: {
+        status: 'ok',
+        db: 'connected',
+        razorpayMode: env.RAZORPAY_MODE,
+        uptimeSeconds: Math.round(process.uptime()),
+      },
+    });
   } catch {
     res.status(503).json({
       success: false,
       error: { code: 'DB_UNAVAILABLE', message: 'Database connection check failed' },
     });
   }
+});
+
+apiV1Router.get('/ready', async (_req, res) => {
+  let dbConnected = false;
+  let redisConnected = false;
+
+  try {
+    await db.raw('SELECT 1');
+    dbConnected = true;
+  } catch {
+    dbConnected = false;
+  }
+
+  try {
+    const redis = getRedisConnection();
+    const pong = await redis.ping();
+    redisConnected = pong === 'PONG';
+  } catch {
+    redisConnected = false;
+  }
+
+  if (dbConnected && redisConnected) {
+    res.json({
+      success: true,
+      data: {
+        status: 'ready',
+        db: 'connected',
+        redis: 'connected',
+        razorpayMode: env.RAZORPAY_MODE,
+      },
+    });
+    return;
+  }
+
+  res.status(503).json({
+    success: false,
+    error: {
+      code: 'SERVICE_UNAVAILABLE',
+      message: 'Required infrastructure dependencies are not ready',
+      details: {
+        db: dbConnected ? 'connected' : 'unavailable',
+        redis: redisConnected ? 'connected' : 'unavailable',
+      },
+    },
+  });
 });
 
 apiV1Router.use('/auth', authRouter);

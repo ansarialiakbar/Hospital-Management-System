@@ -7,6 +7,10 @@ dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+  LOG_LEVEL: z
+    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+    .optional(),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
   DATABASE_URL: z
     .string()
     .min(1)
@@ -15,6 +19,14 @@ const envSchema = z.object({
     .string()
     .min(1)
     .default('postgresql://hms_user:hms_dev_password@localhost:5432/hms_test'),
+  DATABASE_SSL: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
+  DATABASE_SSL_REJECT_UNAUTHORIZED: z
+    .string()
+    .optional()
+    .transform((v) => v !== 'false'),
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
   CORS_ORIGIN: z.string().min(1).default('http://localhost:3000'),
   FRONTEND_URL: z.string().url().default('http://localhost:3000'),
@@ -52,6 +64,13 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 
+export function parseTrustedOrigins(corsOrigin: string): string[] {
+  return corsOrigin
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+}
+
 export function assertProductionSecurityConfig(config: typeof env): void {
   if (config.NODE_ENV !== 'production') return;
 
@@ -68,9 +87,77 @@ export function assertProductionSecurityConfig(config: typeof env): void {
   if (config.JWT_ACCESS_SECRET === config.JWT_REFRESH_SECRET) {
     throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be distinct in production');
   }
-  if (config.CORS_ORIGIN.split(',').some((o) => o.trim() === '*')) {
+  const origins = parseTrustedOrigins(config.CORS_ORIGIN);
+  if (origins.length === 0 || origins.some((o) => o === '*')) {
     throw new Error('CORS_ORIGIN cannot use wildcard (*) when credentials are enabled in production');
   }
+
+  if (config.RAZORPAY_MODE === 'live') {
+    const keyId = config.RAZORPAY_LIVE_KEY_ID?.trim() ?? '';
+    const keySecret = config.RAZORPAY_LIVE_KEY_SECRET?.trim() ?? '';
+    const webhookSecret = config.RAZORPAY_LIVE_WEBHOOK_SECRET?.trim() ?? '';
+    if (!keyId.startsWith('rzp_live_') || !keySecret || !webhookSecret) {
+      throw new Error(
+        'Production RAZORPAY_MODE=live requires RAZORPAY_LIVE_KEY_ID (rzp_live_...), RAZORPAY_LIVE_KEY_SECRET, and RAZORPAY_LIVE_WEBHOOK_SECRET',
+      );
+    }
+  } else {
+    const testKeyId = config.RAZORPAY_TEST_KEY_ID?.trim() ?? '';
+    if (testKeyId && !testKeyId.startsWith('rzp_test_')) {
+      throw new Error('RAZORPAY_TEST_KEY_ID must start with rzp_test_ when RAZORPAY_MODE=test');
+    }
+  }
+}
+
+export interface ProductionReadinessReport {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+}
+
+export function validateProductionReadiness(config: typeof env): ProductionReadinessReport {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  try {
+    assertProductionSecurityConfig({ ...config, NODE_ENV: 'production' });
+  } catch (err) {
+    errors.push(err instanceof Error ? err.message : 'Security configuration validation failed');
+  }
+
+  if (config.NODE_ENV !== 'production') {
+    warnings.push(`NODE_ENV is "${config.NODE_ENV}" (expected "production" on live servers).`);
+  }
+  if (!config.COOKIE_SECURE) {
+    errors.push('COOKIE_SECURE must be true in production so auth cookies are sent over HTTPS only.');
+  }
+  if (!config.FRONTEND_URL.startsWith('https://')) {
+    errors.push('FRONTEND_URL must use https:// in production.');
+  }
+  const origins = parseTrustedOrigins(config.CORS_ORIGIN);
+  if (origins.some((origin) => !origin.startsWith('https://'))) {
+    errors.push('All CORS_ORIGIN entries must use https:// in production.');
+  }
+  if (/localhost|127\.0\.0\.1/.test(config.DATABASE_URL)) {
+    warnings.push('DATABASE_URL points to localhost; verify managed PostgreSQL host in production.');
+  }
+  if (!config.DATABASE_SSL) {
+    warnings.push('DATABASE_SSL is false; enable DATABASE_SSL=true for managed cloud PostgreSQL.');
+  }
+  if (config.RAZORPAY_MODE === 'test') {
+    warnings.push(
+      'RAZORPAY_MODE is "test"; keep in test mode until all booking, webhook, and refund QA checks pass before switching to live.',
+    );
+  }
+  if (config.SMS_PROVIDER === 'log') {
+    warnings.push('SMS_PROVIDER is "log"; configure twilio or webhook before live patient traffic.');
+  }
+
+  return {
+    ok: errors.length === 0,
+    errors,
+    warnings,
+  };
 }
 
 assertProductionSecurityConfig(env);

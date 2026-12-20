@@ -23,12 +23,19 @@ function getNotificationQueue(): Queue<NotificationJobPayload> {
         removeOnFail: 1000,
       },
     });
+    notificationQueue.on('error', () => {
+      // Redis fallback is handled cleanly by DB persistence
+    });
   }
   return notificationQueue;
 }
 
 export async function dispatchNotificationJob(notificationId: string): Promise<void> {
   try {
+    const redis = getRedisConnection();
+    if (redis.status === 'end') {
+      return;
+    }
     const queue = getNotificationQueue();
     await Promise.race([
       queue.add('send-notification', { notificationId }, { jobId: notificationId }),
@@ -44,7 +51,11 @@ export async function dispatchNotificationJob(notificationId: string): Promise<v
 
 export async function closeNotificationQueue(): Promise<void> {
   if (notificationQueue) {
-    await notificationQueue.close().catch(() => {});
+    const queue = notificationQueue;
     notificationQueue = null;
+    await Promise.race([
+      queue.close().catch(() => {}),
+      new Promise<void>((resolve) => setTimeout(resolve, 500)),
+    ]);
   }
 }

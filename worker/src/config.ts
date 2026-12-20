@@ -12,10 +12,21 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const workerEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  LOG_LEVEL: z
+    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+    .optional(),
   DATABASE_URL: z
     .string()
     .min(1)
     .default('postgresql://hms_user:hms_dev_password@localhost:5432/hms_dev'),
+  DATABASE_SSL: z
+    .string()
+    .optional()
+    .transform((v) => v === 'true'),
+  DATABASE_SSL_REJECT_UNAUTHORIZED: z
+    .string()
+    .optional()
+    .transform((v) => v !== 'false'),
   REDIS_URL: z.string().min(1).default('redis://localhost:6379'),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().optional(),
@@ -53,13 +64,73 @@ if (!parsed.success) {
 
 export const workerEnv = parsed.data;
 
+export function assertWorkerProductionConfig(config: typeof workerEnv): void {
+  if (config.NODE_ENV !== 'production') return;
+
+  if (config.RAZORPAY_MODE === 'live') {
+    const liveKeyId = config.RAZORPAY_LIVE_KEY_ID?.trim() ?? '';
+    const liveSecret = config.RAZORPAY_LIVE_KEY_SECRET?.trim() ?? '';
+    if (!liveKeyId.startsWith('rzp_live_') || !liveSecret) {
+      throw new Error(
+        'Worker RAZORPAY_MODE=live requires RAZORPAY_LIVE_KEY_ID (rzp_live_...) and RAZORPAY_LIVE_KEY_SECRET',
+      );
+    }
+  }
+
+  if (
+    config.SMS_PROVIDER === 'twilio' &&
+    (!config.TWILIO_ACCOUNT_SID?.trim() ||
+      !config.TWILIO_AUTH_TOKEN?.trim() ||
+      !config.TWILIO_SMS_FROM?.trim())
+  ) {
+    throw new Error('SMS_PROVIDER=twilio requires TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and TWILIO_SMS_FROM');
+  }
+
+  if (config.SMS_PROVIDER === 'webhook' && !config.SMS_WEBHOOK_URL?.trim()) {
+    throw new Error('SMS_PROVIDER=webhook requires SMS_WEBHOOK_URL');
+  }
+
+  if (
+    config.WHATSAPP_PROVIDER === 'meta' &&
+    (!config.WHATSAPP_META_ACCESS_TOKEN?.trim() || !config.WHATSAPP_META_PHONE_NUMBER_ID?.trim())
+  ) {
+    throw new Error(
+      'WHATSAPP_PROVIDER=meta requires WHATSAPP_META_ACCESS_TOKEN and WHATSAPP_META_PHONE_NUMBER_ID',
+    );
+  }
+}
+
+assertWorkerProductionConfig(workerEnv);
+
 export const workerLogger = pino({
-  level: workerEnv.NODE_ENV === 'test' ? 'silent' : 'info',
+  level:
+    workerEnv.NODE_ENV === 'test'
+      ? 'silent'
+      : workerEnv.LOG_LEVEL ?? (workerEnv.NODE_ENV === 'production' ? 'info' : 'debug'),
+  redact: {
+    paths: [
+      '*.password',
+      '*.pass',
+      '*.SMTP_PASS',
+      '*.token',
+      '*.authToken',
+      '*.TWILIO_AUTH_TOKEN',
+      '*.WHATSAPP_META_ACCESS_TOKEN',
+      '*.keySecret',
+      '*.secret',
+    ],
+    remove: true,
+  },
 });
 
 export const workerDb = knex({
   client: 'pg',
-  connection: workerEnv.DATABASE_URL,
+  connection: workerEnv.DATABASE_SSL
+    ? {
+        connectionString: workerEnv.DATABASE_URL,
+        ssl: { rejectUnauthorized: workerEnv.DATABASE_SSL_REJECT_UNAUTHORIZED },
+      }
+    : workerEnv.DATABASE_URL,
   pool: { min: 1, max: 10 },
 });
 

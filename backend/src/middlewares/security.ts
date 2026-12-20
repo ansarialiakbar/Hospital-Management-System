@@ -1,16 +1,12 @@
 import type { NextFunction, Request, Response } from 'express';
 import { AUTH_COOKIE_NAMES } from '@hms/shared';
-import { env } from '../config/env';
+import { env, parseTrustedOrigins } from '../config/env';
 import { ForbiddenError } from '../utils/errors';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 function parseAllowedOrigins(): Set<string> {
-  return new Set(
-    env.CORS_ORIGIN.split(',')
-      .map((origin) => origin.trim().replace(/\/+$/, '').toLowerCase())
-      .filter(Boolean),
-  );
+  return new Set(parseTrustedOrigins(env.CORS_ORIGIN).map((origin) => origin.toLowerCase()));
 }
 
 function extractRequestOrigin(req: Request): string | null {

@@ -2,7 +2,7 @@ import type { Server as HttpServer } from 'node:http';
 import { Server as SocketIOServer } from 'socket.io';
 import { AUTH_COOKIE_NAMES, type UserRole } from '@hms/shared';
 import { db } from '../config/db';
-import { env } from '../config/env';
+import { env, parseTrustedOrigins } from '../config/env';
 import { logger } from '../config/logger';
 import { verifyAccessToken } from '../utils/crypto';
 
@@ -24,7 +24,7 @@ function parseCookieHeader(cookieHeader: string | undefined): Record<string, str
 export function initSocketServer(httpServer: HttpServer): SocketIOServer {
   ioServer = new SocketIOServer(httpServer, {
     cors: {
-      origin: env.CORS_ORIGIN.split(',').map((o) => o.trim()),
+      origin: parseTrustedOrigins(env.CORS_ORIGIN),
       credentials: true,
     },
   });

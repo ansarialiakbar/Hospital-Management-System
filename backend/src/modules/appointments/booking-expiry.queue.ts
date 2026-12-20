@@ -23,6 +23,9 @@ function getBookingExpiryQueue(): Queue<BookingExpiryJobData> {
         removeOnFail: 1000,
       },
     });
+    bookingExpiryQueue.on('error', () => {
+      // Redis fallback is handled cleanly by DB expiry sweeps
+    });
   }
   return bookingExpiryQueue;
 }
@@ -32,6 +35,10 @@ export async function dispatchBookingExpiryJob(
   delayMs: number,
 ): Promise<void> {
   try {
+    const redis = getRedisConnection();
+    if (redis.status === 'end') {
+      return;
+    }
     const queue = getBookingExpiryQueue();
     await Promise.race([
       queue.add(
@@ -56,7 +63,11 @@ export async function dispatchBookingExpiryJob(
 
 export async function closeBookingExpiryQueue(): Promise<void> {
   if (bookingExpiryQueue) {
-    await bookingExpiryQueue.close().catch(() => {});
+    const queue = bookingExpiryQueue;
     bookingExpiryQueue = null;
+    await Promise.race([
+      queue.close().catch(() => {}),
+      new Promise<void>((resolve) => setTimeout(resolve, 500)),
+    ]);
   }
 }

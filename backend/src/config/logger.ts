@@ -32,7 +32,10 @@ const devPrettyStream = new Writable({
 });
 
 const baseOptions: pino.LoggerOptions = {
-  level: env.NODE_ENV === 'test' ? 'silent' : env.NODE_ENV === 'production' ? 'info' : 'debug',
+  level:
+    env.NODE_ENV === 'test'
+      ? 'silent'
+      : env.LOG_LEVEL ?? (env.NODE_ENV === 'production' ? 'info' : 'debug'),
   redact: {
     paths: [
       'req.headers.authorization',

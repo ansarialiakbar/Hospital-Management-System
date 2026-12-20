@@ -3,7 +3,7 @@ import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
-import { env } from './config/env';
+import { env, parseTrustedOrigins } from './config/env';
 import { logger } from './config/logger';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler';
 import { apiRateLimiter } from './middlewares/rateLimit';
@@ -12,17 +12,30 @@ import { apiV1Router } from './routes';
 
 export function createApp(): Express {
   const app = express();
+  const trustedOrigins = new Set(parseTrustedOrigins(env.CORS_ORIGIN).map((o) => o.toLowerCase()));
 
-  app.set('trust proxy', 1);
+  app.set('trust proxy', env.TRUST_PROXY_HOPS);
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'same-site' },
       referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+      hsts: env.NODE_ENV === 'production' ? { maxAge: 31536000, includeSubDomains: true } : false,
     }),
   );
   app.use(
     cors({
-      origin: env.CORS_ORIGIN.split(',').map((origin) => origin.trim()),
+      origin: (requestOrigin, callback) => {
+        if (!requestOrigin) {
+          callback(null, true);
+          return;
+        }
+        const normalized = requestOrigin.trim().replace(/\/+$/, '').toLowerCase();
+        if (trustedOrigins.has(normalized)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
       credentials: true,
     }),
   );
