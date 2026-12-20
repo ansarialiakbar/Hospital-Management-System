@@ -194,6 +194,8 @@ describe('Admin Dashboard UI', () => {
     render(<AdminPortalPage />);
 
     expect(await screen.findByText('13 / 14 active')).toBeInTheDocument();
+    expect(screen.getByText('Appointment Distribution')).toBeInTheDocument();
+    expect(screen.getByText('Platform Health & Net Revenue')).toBeInTheDocument();
     expect(screen.getByText('Dr. Ravi Patel')).toBeInTheDocument();
     expect(screen.getByText('Invoice correction needed')).toBeInTheDocument();
 
@@ -206,5 +208,9 @@ describe('Admin Dashboard UI', () => {
         status: 'APPROVED',
       });
     });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Deactivate' }));
+    expect(await screen.findByText('Deactivate Doctor Account?')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   });
 });

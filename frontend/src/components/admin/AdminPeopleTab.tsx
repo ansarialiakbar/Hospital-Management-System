@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Search, Users } from 'lucide-react';
 import type {
   AdminDoctorItem,
   AdminPatientItem,
@@ -8,13 +9,58 @@ import type {
   PaginatedResponse,
 } from '@hms/shared';
 import { useToast } from '@/components/ToastProvider';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Badge, StatusBadge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
 import { ApiClientError } from '@/lib/api-client';
-import { formatCurrencyFromPaise } from '@/lib/format';
+import { formatCurrencyFromPaise, getDoctorApprovalStatusMeta } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { adminService } from '@/services/admin.service';
 
 interface AdminPeopleTabProps {
   onMutated?: () => void;
 }
+
+const ALL_STATUS = '__ALL__';
 
 export function AdminPeopleTab({ onMutated }: AdminPeopleTabProps) {
   const toast = useToast();
@@ -23,6 +69,7 @@ export function AdminPeopleTab({ onMutated }: AdminPeopleTabProps) {
   const [doctors, setDoctors] = useState<AdminDoctorItem[]>([]);
   const [docStatus, setDocStatus] = useState<DoctorApprovalStatus | ''>('');
   const [docSearch, setDocSearch] = useState('');
+  const [docSort, setDocSort] = useState<'default' | 'name' | 'appointments'>('default');
   const [isLoadingDoctors, setIsLoadingDoctors] = useState(true);
   const [busyDoctorId, setBusyDoctorId] = useState<string | null>(null);
   const [decisionTarget, setDecisionTarget] = useState<{
@@ -30,14 +77,17 @@ export function AdminPeopleTab({ onMutated }: AdminPeopleTabProps) {
     status: 'REJECTED' | 'SUSPENDED';
   } | null>(null);
   const [decisionReason, setDecisionReason] = useState('');
+  const [confirmDoctorToggle, setConfirmDoctorToggle] = useState<AdminDoctorItem | null>(null);
 
   const [patientsData, setPatientsData] = useState<PaginatedResponse<AdminPatientItem> | null>(
     null,
   );
   const [patientSearch, setPatientSearch] = useState('');
+  const [patientSort, setPatientSort] = useState<'default' | 'name' | 'paid'>('default');
   const [patientPage, setPatientPage] = useState(1);
   const [isLoadingPatients, setIsLoadingPatients] = useState(false);
   const [busyPatientId, setBusyPatientId] = useState<string | null>(null);
+  const [confirmPatientToggle, setConfirmPatientToggle] = useState<AdminPatientItem | null>(null);
 
   const [error, setError] = useState<string | null>(null);
 
@@ -81,6 +131,23 @@ export function AdminPeopleTab({ onMutated }: AdminPeopleTabProps) {
       void loadPatients();
     }
   }, [loadDoctors, loadPatients, subTab]);
+
+  const sortedDoctors = useMemo(() => {
+    if (docSort === 'default') return doctors;
+    return [...doctors].sort((a, b) => {
+      if (docSort === 'name') return a.fullName.localeCompare(b.fullName);
+      return b.totalAppointments - a.totalAppointments;
+    });
+  }, [docSort, doctors]);
+
+  const sortedPatients = useMemo(() => {
+    if (!patientsData) return [];
+    if (patientSort === 'default') return patientsData.items;
+    return [...patientsData.items].sort((a, b) => {
+      if (patientSort === 'name') return a.fullName.localeCompare(b.fullName);
+      return b.totalPaidPaise - a.totalPaidPaise;
+    });
+  }, [patientSort, patientsData]);
 
   const handleApproveDoctor = async (doctorId: string) => {
     setBusyDoctorId(doctorId);
@@ -132,6 +199,7 @@ export function AdminPeopleTab({ onMutated }: AdminPeopleTabProps) {
         reason: doc.userIsActive ? 'Deactivated by admin' : 'Reactivated by admin',
       });
       toast.success(doc.userIsActive ? 'Doctor account deactivated' : 'Doctor account activated');
+      setConfirmDoctorToggle(null);
       await loadDoctors();
       onMutated?.();
     } catch (err) {
@@ -151,6 +219,7 @@ export function AdminPeopleTab({ onMutated }: AdminPeopleTabProps) {
         reason: patient.isActive ? 'Deactivated by admin' : 'Reactivated by admin',
       });
       toast.success(patient.isActive ? 'Patient account deactivated' : 'Patient account activated');
+      setConfirmPatientToggle(null);
       await loadPatients();
       onMutated?.();
     } catch (err) {
@@ -164,22 +233,28 @@ export function AdminPeopleTab({ onMutated }: AdminPeopleTabProps) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
+        <div className="inline-flex rounded-xl border border-border bg-muted/70 p-1">
           <button
             type="button"
             onClick={() => setSubTab('doctors')}
-            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold ${
-              subTab === 'doctors' ? 'bg-teal-700 text-white' : 'text-slate-600 hover:bg-slate-50'
-            }`}
+            className={cn(
+              'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition',
+              subTab === 'doctors'
+                ? 'bg-card text-navy shadow-sm'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
           >
             Doctors &amp; Approvals
           </button>
           <button
             type="button"
             onClick={() => setSubTab('patients')}
-            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold ${
-              subTab === 'patients' ? 'bg-teal-700 text-white' : 'text-slate-600 hover:bg-slate-50'
-            }`}
+            className={cn(
+              'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition',
+              subTab === 'patients'
+                ? 'bg-card text-navy shadow-sm'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
           >
             Patients
           </button>
@@ -187,289 +262,409 @@ export function AdminPeopleTab({ onMutated }: AdminPeopleTabProps) {
 
         {subTab === 'doctors' ? (
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="search"
-              value={docSearch}
-              onChange={(e) => setDocSearch(e.target.value)}
-              placeholder="Search name, reg #, clinic..."
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-            />
-            <select
-              value={docStatus}
-              onChange={(e) => setDocStatus(e.target.value as DoctorApprovalStatus | '')}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                type="search"
+                value={docSearch}
+                onChange={(e) => setDocSearch(e.target.value)}
+                placeholder="Search name, reg #, clinic..."
+                className="w-56 pl-8"
+              />
+            </div>
+            <Select
+              value={docStatus || ALL_STATUS}
+              onValueChange={(val) =>
+                setDocStatus(val === ALL_STATUS ? '' : (val as DoctorApprovalStatus))
+              }
             >
-              <option value="">All approval statuses</option>
-              <option value="PENDING">Pending Approval</option>
-              <option value="APPROVED">Approved</option>
-              <option value="REJECTED">Rejected</option>
-              <option value="SUSPENDED">Suspended</option>
-            </select>
+              <SelectTrigger className="w-44" aria-label="Filter approval status">
+                <SelectValue placeholder="All approval statuses" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_STATUS}>All approval statuses</SelectItem>
+                <SelectItem value="PENDING">Pending Approval</SelectItem>
+                <SelectItem value="APPROVED">Approved</SelectItem>
+                <SelectItem value="REJECTED">Rejected</SelectItem>
+                <SelectItem value="SUSPENDED">Suspended</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select
+              value={docSort}
+              onValueChange={(val) => setDocSort(val as 'default' | 'name' | 'appointments')}
+            >
+              <SelectTrigger className="w-40" aria-label="Sort doctors">
+                <SelectValue placeholder="Sort doctors" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="default">Default Order</SelectItem>
+                <SelectItem value="name">Sort by Name</SelectItem>
+                <SelectItem value="appointments">Most Appointments</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         ) : (
-          <input
-            type="search"
-            value={patientSearch}
-            onChange={(e) => {
-              setPatientSearch(e.target.value);
-              setPatientPage(1);
-            }}
-            placeholder="Search patient name, email, city..."
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                type="search"
+                value={patientSearch}
+                onChange={(e) => {
+                  setPatientSearch(e.target.value);
+                  setPatientPage(1);
+                }}
+                placeholder="Search patient name, email, city..."
+                className="w-60 pl-8"
+              />
+            </div>
+            <Select
+              value={patientSort}
+              onValueChange={(val) => setPatientSort(val as 'default' | 'name' | 'paid')}
+            >
+              <SelectTrigger className="w-40" aria-label="Sort patients">
+                <SelectValue placeholder="Sort patients" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="default">Default Order</SelectItem>
+                <SelectItem value="name">Sort by Name</SelectItem>
+                <SelectItem value="paid">Highest Total Paid</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         )}
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
       {subTab === 'doctors' ? (
         isLoadingDoctors ? (
-          <div className="h-40 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-        ) : doctors.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
-            No doctor accounts match this filter.
-          </div>
+          <Skeleton className="h-48 w-full rounded-xl" />
+        ) : sortedDoctors.length === 0 ? (
+          <EmptyState
+            icon={<Users className="h-5 w-5" />}
+            title="No doctor accounts found"
+            description="No doctor accounts match your current filter criteria."
+          />
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Doctor</th>
-                  <th className="px-4 py-3">Registration #</th>
-                  <th className="px-4 py-3">Clinic / City</th>
-                  <th className="px-4 py-3">Approval</th>
-                  <th className="px-4 py-3">Account</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {doctors.map((doc) => (
-                  <tr key={doc.id}>
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-slate-900">{doc.fullName}</div>
-                      <div className="text-xs text-slate-500">{doc.email}</div>
+          <Card className="overflow-hidden">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Doctor</TableHead>
+                  <TableHead>Registration #</TableHead>
+                  <TableHead>Clinic / City</TableHead>
+                  <TableHead>Approval</TableHead>
+                  <TableHead>Account</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {sortedDoctors.map((doc) => (
+                  <TableRow key={doc.id}>
+                    <TableCell>
+                      <div className="font-medium text-navy">{doc.fullName}</div>
+                      <div className="text-xs text-muted-foreground">{doc.email}</div>
                       {doc.primarySpecialization && (
-                        <div className="text-xs text-teal-700">{doc.primarySpecialization}</div>
+                        <div className="text-xs font-medium text-primary">
+                          {doc.primarySpecialization}
+                        </div>
                       )}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-700">
+                    </TableCell>
+                    <TableCell className="font-mono text-xs text-foreground">
                       {doc.registrationNumber}
-                    </td>
-                    <td className="px-4 py-3 text-slate-700">
-                      <div>{doc.clinicName}</div>
-                      <div className="text-xs text-slate-500">
+                    </TableCell>
+                    <TableCell>
+                      <div className="text-foreground">{doc.clinicName}</div>
+                      <div className="text-xs text-muted-foreground">
                         {doc.city}, {doc.state}
                       </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-800">
-                        {doc.approvalStatus}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                          doc.userIsActive
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-rose-100 text-rose-800'
-                        }`}
-                      >
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge meta={getDoctorApprovalStatusMeta(doc.approvalStatus)} />
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={doc.userIsActive ? 'success' : 'destructive'}>
                         {doc.userIsActive ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right">
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
                       <div className="inline-flex flex-wrap justify-end gap-1.5">
                         {doc.approvalStatus !== 'APPROVED' && (
-                          <button
+                          <Button
                             type="button"
+                            size="sm"
+                            className="h-7 px-2.5 text-xs"
                             disabled={busyDoctorId === doc.id}
                             onClick={() => void handleApproveDoctor(doc.id)}
-                            className="rounded-lg bg-teal-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
                           >
                             Approve
-                          </button>
+                          </Button>
                         )}
                         {doc.approvalStatus !== 'REJECTED' && (
-                          <button
+                          <Button
                             type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 border-red-200 px-2.5 text-xs text-destructive hover:bg-red-50 hover:text-destructive"
                             disabled={busyDoctorId === doc.id}
                             onClick={() => {
                               setDecisionTarget({ doctor: doc, status: 'REJECTED' });
                               setDecisionReason('');
                             }}
-                            className="rounded-lg border border-red-300 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
                           >
                             Reject
-                          </button>
+                          </Button>
                         )}
                         {doc.approvalStatus === 'APPROVED' && (
-                          <button
+                          <Button
                             type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 border-amber-300 px-2.5 text-xs text-amber-800 hover:bg-amber-50"
                             disabled={busyDoctorId === doc.id}
                             onClick={() => {
                               setDecisionTarget({ doctor: doc, status: 'SUSPENDED' });
                               setDecisionReason('');
                             }}
-                            className="rounded-lg border border-amber-300 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50"
                           >
                             Suspend
-                          </button>
+                          </Button>
                         )}
-                        <button
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2.5 text-xs"
                           disabled={busyDoctorId === doc.id}
-                          onClick={() => void handleToggleDoctorActive(doc)}
-                          className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                          onClick={() => setConfirmDoctorToggle(doc)}
                         >
                           {doc.userIsActive ? 'Deactivate' : 'Activate'}
-                        </button>
+                        </Button>
                       </div>
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </TableBody>
+            </Table>
+          </Card>
         )
       ) : isLoadingPatients ? (
-        <div className="h-40 animate-pulse rounded-2xl border border-slate-200 bg-white" />
-      ) : !patientsData || patientsData.items.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
-          No patient accounts match this search.
-        </div>
+        <Skeleton className="h-48 w-full rounded-xl" />
+      ) : !patientsData || sortedPatients.length === 0 ? (
+        <EmptyState
+          icon={<Users className="h-5 w-5" />}
+          title="No patient accounts found"
+          description="No patient accounts match your search query."
+        />
       ) : (
         <div className="space-y-3">
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Patient</th>
-                  <th className="px-4 py-3">Location</th>
-                  <th className="px-4 py-3">Appointments</th>
-                  <th className="px-4 py-3">Total Paid</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {patientsData.items.map((pat) => (
-                  <tr key={pat.id}>
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-slate-900">{pat.fullName}</div>
-                      <div className="text-xs text-slate-500">{pat.email}</div>
-                      {pat.phone && <div className="text-xs text-slate-400">{pat.phone}</div>}
-                    </td>
-                    <td className="px-4 py-3 text-slate-600">
+          <Card className="overflow-hidden">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Patient</TableHead>
+                  <TableHead>Location</TableHead>
+                  <TableHead>Appointments</TableHead>
+                  <TableHead>Total Paid</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {sortedPatients.map((pat) => (
+                  <TableRow key={pat.id}>
+                    <TableCell>
+                      <div className="font-medium text-navy">{pat.fullName}</div>
+                      <div className="text-xs text-muted-foreground">{pat.email}</div>
+                      {pat.phone && <div className="text-xs text-muted-foreground">{pat.phone}</div>}
+                    </TableCell>
+                    <TableCell className="text-muted-foreground">
                       {[pat.city, pat.state].filter(Boolean).join(', ') || '—'}
-                    </td>
-                    <td className="px-4 py-3 text-slate-700">{pat.totalAppointments}</td>
-                    <td className="px-4 py-3 font-medium text-slate-900">
+                    </TableCell>
+                    <TableCell className="tabular-nums text-foreground">
+                      {pat.totalAppointments}
+                    </TableCell>
+                    <TableCell className="font-medium tabular-nums text-navy">
                       {formatCurrencyFromPaise(pat.totalPaidPaise)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                          pat.isActive
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-rose-100 text-rose-800'
-                        }`}
-                      >
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={pat.isActive ? 'success' : 'destructive'}>
                         {pat.isActive ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <button
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 px-2.5 text-xs"
                         disabled={busyPatientId === pat.id}
-                        onClick={() => void handleTogglePatientActive(pat)}
-                        className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                        onClick={() => setConfirmPatientToggle(pat)}
                       >
                         {pat.isActive ? 'Deactivate' : 'Activate'}
-                      </button>
-                    </td>
-                  </tr>
+                      </Button>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
-          </div>
+              </TableBody>
+            </Table>
+          </Card>
+
           {patientsData.pagination.totalPages > 1 && (
-            <div className="flex items-center justify-between text-xs text-slate-600">
+            <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>
                 Page {patientsData.pagination.page} of {patientsData.pagination.totalPages}
               </span>
               <div className="flex gap-2">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   disabled={patientPage <= 1}
                   onClick={() => setPatientPage((p) => Math.max(1, p - 1))}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1 disabled:opacity-50"
                 >
                   Previous
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   disabled={patientPage >= patientsData.pagination.totalPages}
                   onClick={() => setPatientPage((p) => p + 1)}
-                  className="rounded-lg border border-slate-300 bg-white px-3 py-1 disabled:opacity-50"
                 >
                   Next
-                </button>
+                </Button>
               </div>
             </div>
           )}
         </div>
       )}
 
-      {decisionTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <h3 className="text-lg font-bold text-slate-900">
-              {decisionTarget.status === 'REJECTED' ? 'Reject Doctor Profile' : 'Suspend Doctor'}
-            </h3>
-            <p className="mt-1 text-sm text-slate-600">{decisionTarget.doctor.fullName}</p>
-            <form onSubmit={handleSubmitDecisionModal} className="mt-4 space-y-4">
-              <div>
-                <label
-                  htmlFor="admin-decision-reason"
-                  className="block text-sm font-medium text-slate-700"
+      <Dialog
+        open={Boolean(decisionTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDecisionTarget(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          {decisionTarget && (
+            <>
+              <DialogHeader>
+                <DialogTitle>
+                  {decisionTarget.status === 'REJECTED'
+                    ? 'Reject Doctor Profile'
+                    : 'Suspend Doctor'}
+                </DialogTitle>
+                <DialogDescription>{decisionTarget.doctor.fullName}</DialogDescription>
+              </DialogHeader>
+              <form onSubmit={handleSubmitDecisionModal} className="space-y-4">
+                <FormField label="Reason" htmlFor="admin-decision-reason" required>
+                  <Textarea
+                    id="admin-decision-reason"
+                    required
+                    minLength={3}
+                    rows={3}
+                    value={decisionReason}
+                    onChange={(e) => setDecisionReason(e.target.value)}
+                    placeholder="Provide verification feedback or suspension reason..."
+                  />
+                </FormField>
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setDecisionTarget(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="destructive"
+                    disabled={busyDoctorId === decisionTarget.doctor.id}
+                  >
+                    Confirm {decisionTarget.status}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog
+        open={Boolean(confirmDoctorToggle)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDoctorToggle(null);
+        }}
+      >
+        <AlertDialogContent>
+          {confirmDoctorToggle && (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  {confirmDoctorToggle.userIsActive
+                    ? 'Deactivate Doctor Account?'
+                    : 'Activate Doctor Account?'}
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  {confirmDoctorToggle.userIsActive
+                    ? `${confirmDoctorToggle.fullName} will be signed out and blocked from accessing the doctor portal until reactivated.`
+                    : `Restore portal access for ${confirmDoctorToggle.fullName}.`}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={busyDoctorId === confirmDoctorToggle.id}
+                  onClick={() => void handleToggleDoctorActive(confirmDoctorToggle)}
                 >
-                  Reason
-                </label>
-                <textarea
-                  id="admin-decision-reason"
-                  required
-                  minLength={3}
-                  rows={3}
-                  value={decisionReason}
-                  onChange={(e) => setDecisionReason(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  placeholder="Provide verification feedback or suspension reason..."
-                />
-              </div>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDecisionTarget(null)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                  {confirmDoctorToggle.userIsActive ? 'Deactivate' : 'Activate'}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          )}
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={Boolean(confirmPatientToggle)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmPatientToggle(null);
+        }}
+      >
+        <AlertDialogContent>
+          {confirmPatientToggle && (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  {confirmPatientToggle.isActive
+                    ? 'Deactivate Patient Account?'
+                    : 'Activate Patient Account?'}
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  {confirmPatientToggle.isActive
+                    ? `${confirmPatientToggle.fullName} will no longer be able to sign in or create bookings.`
+                    : `Restore account access for ${confirmPatientToggle.fullName}.`}
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={busyPatientId === confirmPatientToggle.id}
+                  onClick={() => void handleTogglePatientActive(confirmPatientToggle)}
                 >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={busyDoctorId === decisionTarget.doctor.id}
-                  className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-                >
-                  Confirm {decisionTarget.status}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+                  {confirmPatientToggle.isActive ? 'Deactivate' : 'Activate'}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </>
+          )}
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

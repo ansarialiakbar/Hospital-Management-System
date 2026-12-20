@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { CreditCard, Search } from 'lucide-react';
 import type {
   AdminAppointmentItem,
   AdminPaymentTransactionItem,
@@ -11,6 +12,39 @@ import type {
   RefundStatus,
 } from '@hms/shared';
 import { useToast } from '@/components/ToastProvider';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { StatusBadge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
 import { ApiClientError } from '@/lib/api-client';
 import {
   formatAppointmentDate,
@@ -19,16 +53,20 @@ import {
   getPaymentStatusMeta,
   getRefundStatusMeta,
 } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { adminService } from '@/services/admin.service';
 
 interface AdminOperationsTabProps {
   onMutated?: () => void;
 }
 
+const ALL_VALUE = '__ALL__';
+
 export function AdminOperationsTab({ onMutated }: AdminOperationsTabProps) {
   const toast = useToast();
   const [subTab, setSubTab] = useState<'appointments' | 'payments' | 'refunds'>('appointments');
   const [search, setSearch] = useState('');
+  const [sortOrder, setSortOrder] = useState<'default' | 'amount-desc' | 'amount-asc'>('default');
   const [page, setPage] = useState(1);
 
   const [apptStatus, setApptStatus] = useState<AppointmentStatus | ''>('');
@@ -97,6 +135,32 @@ export function AdminOperationsTab({ onMutated }: AdminOperationsTabProps) {
   useEffect(() => {
     void loadCurrent();
   }, [loadCurrent]);
+
+  const sortedAppointments = useMemo(() => {
+    if (!apptsData) return [];
+    if (sortOrder === 'default') return apptsData.items;
+    return [...apptsData.items].sort((a, b) =>
+      sortOrder === 'amount-desc'
+        ? b.consultationFeePaise - a.consultationFeePaise
+        : a.consultationFeePaise - b.consultationFeePaise,
+    );
+  }, [apptsData, sortOrder]);
+
+  const sortedPayments = useMemo(() => {
+    if (!paymentsData) return [];
+    if (sortOrder === 'default') return paymentsData.items;
+    return [...paymentsData.items].sort((a, b) =>
+      sortOrder === 'amount-desc' ? b.amountPaise - a.amountPaise : a.amountPaise - b.amountPaise,
+    );
+  }, [paymentsData, sortOrder]);
+
+  const sortedRefunds = useMemo(() => {
+    if (!refundsData) return [];
+    if (sortOrder === 'default') return refundsData.items;
+    return [...refundsData.items].sort((a, b) =>
+      sortOrder === 'amount-desc' ? b.amountPaise - a.amountPaise : a.amountPaise - b.amountPaise,
+    );
+  }, [refundsData, sortOrder]);
 
   const handleCancelSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -171,7 +235,7 @@ export function AdminOperationsTab({ onMutated }: AdminOperationsTabProps) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
+        <div className="inline-flex flex-wrap rounded-xl border border-border bg-muted/70 p-1">
           {(
             [
               { id: 'appointments', label: 'Appointments' },
@@ -185,10 +249,14 @@ export function AdminOperationsTab({ onMutated }: AdminOperationsTabProps) {
               onClick={() => {
                 setSubTab(t.id);
                 setPage(1);
+                setSortOrder('default');
               }}
-              className={`rounded-md px-3.5 py-1.5 text-xs font-semibold ${
-                subTab === t.id ? 'bg-teal-700 text-white' : 'text-slate-600 hover:bg-slate-50'
-              }`}
+              className={cn(
+                'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition',
+                subTab === t.id
+                  ? 'bg-card text-navy shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
             >
               {t.label}
             </button>
@@ -196,439 +264,477 @@ export function AdminOperationsTab({ onMutated }: AdminOperationsTabProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search booking ref, patient, doctor, ID..."
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
-          />
-
-          {subTab === 'appointments' && (
-            <select
-              value={apptStatus}
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              type="search"
+              value={search}
               onChange={(e) => {
-                setApptStatus(e.target.value as AppointmentStatus | '');
+                setSearch(e.target.value);
                 setPage(1);
               }}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+              placeholder="Search booking ref, patient, doctor..."
+              className="w-60 pl-8"
+            />
+          </div>
+
+          {subTab === 'appointments' && (
+            <Select
+              value={apptStatus || ALL_VALUE}
+              onValueChange={(val) => {
+                setApptStatus(val === ALL_VALUE ? '' : (val as AppointmentStatus));
+                setPage(1);
+              }}
             >
-              <option value="">All appointment statuses</option>
-              <option value="CONFIRMED">Confirmed</option>
-              <option value="PENDING_PAYMENT">Payment Pending</option>
-              <option value="ARRIVED">Checked In</option>
-              <option value="IN_CONSULTATION">In Consultation</option>
-              <option value="COMPLETED">Completed</option>
-              <option value="CANCELLED_BY_PATIENT">Cancelled by Patient</option>
-              <option value="CANCELLED_BY_DOCTOR">Cancelled by Doctor/Admin</option>
-            </select>
+              <SelectTrigger className="w-48" aria-label="Filter appointment status">
+                <SelectValue placeholder="All appointment statuses" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_VALUE}>All appointment statuses</SelectItem>
+                <SelectItem value="CONFIRMED">Confirmed</SelectItem>
+                <SelectItem value="PENDING_PAYMENT">Payment Pending</SelectItem>
+                <SelectItem value="ARRIVED">Checked In</SelectItem>
+                <SelectItem value="IN_CONSULTATION">In Consultation</SelectItem>
+                <SelectItem value="COMPLETED">Completed</SelectItem>
+                <SelectItem value="CANCELLED_BY_PATIENT">Cancelled by Patient</SelectItem>
+                <SelectItem value="CANCELLED_BY_DOCTOR">Cancelled by Doctor/Admin</SelectItem>
+              </SelectContent>
+            </Select>
           )}
 
           {subTab === 'payments' && (
-            <select
-              value={payStatus}
-              onChange={(e) => {
-                setPayStatus(e.target.value as PaymentStatus | '');
+            <Select
+              value={payStatus || ALL_VALUE}
+              onValueChange={(val) => {
+                setPayStatus(val === ALL_VALUE ? '' : (val as PaymentStatus));
                 setPage(1);
               }}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
             >
-              <option value="">All payment statuses</option>
-              <option value="CAPTURED">Paid</option>
-              <option value="REFUND_PENDING">Refund Pending</option>
-              <option value="PARTIALLY_REFUNDED">Partially Refunded</option>
-              <option value="REFUNDED">Refunded</option>
-              <option value="FAILED">Failed</option>
-            </select>
+              <SelectTrigger className="w-44" aria-label="Filter payment status">
+                <SelectValue placeholder="All payment statuses" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_VALUE}>All payment statuses</SelectItem>
+                <SelectItem value="CAPTURED">Paid</SelectItem>
+                <SelectItem value="REFUND_PENDING">Refund Pending</SelectItem>
+                <SelectItem value="PARTIALLY_REFUNDED">Partially Refunded</SelectItem>
+                <SelectItem value="REFUNDED">Refunded</SelectItem>
+                <SelectItem value="FAILED">Failed</SelectItem>
+              </SelectContent>
+            </Select>
           )}
 
           {subTab === 'refunds' && (
-            <select
-              value={refundStatus}
-              onChange={(e) => {
-                setRefundStatus(e.target.value as RefundStatus | '');
+            <Select
+              value={refundStatus || ALL_VALUE}
+              onValueChange={(val) => {
+                setRefundStatus(val === ALL_VALUE ? '' : (val as RefundStatus));
                 setPage(1);
               }}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
             >
-              <option value="">All refund statuses</option>
-              <option value="INITIATED">Pending / Initiated</option>
-              <option value="PROCESSED">Processed</option>
-              <option value="FAILED">Failed</option>
-            </select>
+              <SelectTrigger className="w-44" aria-label="Filter refund status">
+                <SelectValue placeholder="All refund statuses" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL_VALUE}>All refund statuses</SelectItem>
+                <SelectItem value="INITIATED">Pending / Initiated</SelectItem>
+                <SelectItem value="PROCESSED">Processed</SelectItem>
+                <SelectItem value="FAILED">Failed</SelectItem>
+              </SelectContent>
+            </Select>
           )}
+
+          <Select
+            value={sortOrder}
+            onValueChange={(val) =>
+              setSortOrder(val as 'default' | 'amount-desc' | 'amount-asc')
+            }
+          >
+            <SelectTrigger className="w-40" aria-label="Sort records">
+              <SelectValue placeholder="Sort records" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="default">Newest First</SelectItem>
+              <SelectItem value="amount-desc">Amount: High to Low</SelectItem>
+              <SelectItem value="amount-asc">Amount: Low to High</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
       {isLoading ? (
-        <div className="h-44 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+        <Skeleton className="h-48 w-full rounded-xl" />
       ) : subTab === 'appointments' ? (
-        !apptsData || apptsData.items.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-            No appointments found.
-          </div>
+        sortedAppointments.length === 0 ? (
+          <EmptyState
+            icon={<CreditCard className="h-5 w-5" />}
+            title="No appointments found"
+            description="No bookings match your search or status filter."
+          />
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Ref / Date</th>
-                  <th className="px-4 py-3">Patient</th>
-                  <th className="px-4 py-3">Doctor &amp; Clinic</th>
-                  <th className="px-4 py-3">Fee / Payment</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {apptsData.items.map((appt) => {
+          <Card className="overflow-hidden">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Ref / Date</TableHead>
+                  <TableHead>Patient</TableHead>
+                  <TableHead>Doctor &amp; Clinic</TableHead>
+                  <TableHead>Fee / Payment</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {sortedAppointments.map((appt) => {
                   const statusMeta = getAppointmentStatusMeta(appt.status);
                   const canCancel =
                     appt.status === 'PENDING_PAYMENT' ||
                     appt.status === 'CONFIRMED' ||
                     appt.status === 'ARRIVED';
                   return (
-                    <tr key={appt.id}>
-                      <td className="px-4 py-3">
-                        <div className="font-mono text-xs font-semibold text-slate-800">
+                    <TableRow key={appt.id}>
+                      <TableCell>
+                        <div className="font-mono text-xs font-semibold text-navy">
                           {appt.bookingReference}
                         </div>
-                        <div className="text-xs text-slate-500">
+                        <div className="text-xs text-muted-foreground">
                           {formatAppointmentDate(`${appt.appointmentDate}T00:00:00Z`, 'UTC')}
                         </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">{appt.patientName}</div>
-                        <div className="text-xs text-slate-500">{appt.patientEmail}</div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">{appt.doctorName}</div>
-                        <div className="text-xs text-slate-500">{appt.clinicName}</div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-slate-900">
+                      </TableCell>
+                      <TableCell>
+                        <div className="font-medium text-navy">{appt.patientName}</div>
+                        <div className="text-xs text-muted-foreground">{appt.patientEmail}</div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="font-medium text-navy">{appt.doctorName}</div>
+                        <div className="text-xs text-muted-foreground">{appt.clinicName}</div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="font-semibold tabular-nums text-navy">
                           {formatCurrencyFromPaise(appt.consultationFeePaise)}
                         </div>
                         {appt.paymentStatus && (
-                          <div className="text-xs text-slate-500">
+                          <div className="text-xs text-muted-foreground">
                             {getPaymentStatusMeta(appt.paymentStatus).label}
                           </div>
                         )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusMeta.badgeClass}`}
-                        >
-                          {statusMeta.label}
-                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge meta={statusMeta} />
                         {appt.refundStatus && (
-                          <div className="mt-1 text-[11px] text-slate-600">
+                          <div className="mt-1 text-[11px] text-muted-foreground">
                             {getRefundStatusMeta(appt.refundStatus).label}
                           </div>
                         )}
-                      </td>
-                      <td className="px-4 py-3 text-right">
+                      </TableCell>
+                      <TableCell className="text-right">
                         {canCancel ? (
-                          <button
+                          <Button
                             type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-7 border-red-200 px-2.5 text-xs text-destructive hover:bg-red-50 hover:text-destructive"
                             onClick={() => {
                               setCancelTarget(appt);
                               setCancelReason('');
                               setInitiateRefundFlag(true);
                             }}
-                            className="rounded-lg border border-rose-300 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
                           >
                             Cancel
-                          </button>
+                          </Button>
                         ) : (
-                          <span className="text-xs text-slate-400">—</span>
+                          <span className="text-xs text-muted-foreground">—</span>
                         )}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
+              </TableBody>
+            </Table>
+          </Card>
         )
       ) : subTab === 'payments' ? (
-        !paymentsData || paymentsData.items.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-            No payment transactions found.
-          </div>
+        sortedPayments.length === 0 ? (
+          <EmptyState
+            icon={<CreditCard className="h-5 w-5" />}
+            title="No payment transactions found"
+            description="No payment records match this filter."
+          />
         ) : (
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Booking / Receipt</th>
-                  <th className="px-4 py-3">Patient / Doctor</th>
-                  <th className="px-4 py-3">Gateway IDs</th>
-                  <th className="px-4 py-3">Amount</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Refund Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {paymentsData.items.map((pay) => {
+          <Card className="overflow-hidden">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Booking / Receipt</TableHead>
+                  <TableHead>Patient / Doctor</TableHead>
+                  <TableHead>Gateway IDs</TableHead>
+                  <TableHead>Amount</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Refund Action</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {sortedPayments.map((pay) => {
                   const statusMeta = getPaymentStatusMeta(pay.status);
                   const canTriggerRefund =
                     (pay.status === 'CAPTURED' || pay.status === 'PARTIALLY_REFUNDED') &&
                     pay.refundedAmountPaise < pay.amountPaise;
                   return (
-                    <tr key={pay.id}>
-                      <td className="px-4 py-3">
-                        <div className="font-mono text-xs font-semibold text-slate-800">
+                    <TableRow key={pay.id}>
+                      <TableCell>
+                        <div className="font-mono text-xs font-semibold text-navy">
                           {pay.bookingReference}
                         </div>
                         {pay.receiptNumber && (
-                          <div className="font-mono text-[11px] text-teal-700">
+                          <div className="font-mono text-[11px] text-primary">
                             {pay.receiptNumber}
                           </div>
                         )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">{pay.patientName}</div>
-                        <div className="text-xs text-slate-500">{pay.doctorName}</div>
-                      </td>
-                      <td className="px-4 py-3 font-mono text-[11px] text-slate-600">
+                      </TableCell>
+                      <TableCell>
+                        <div className="font-medium text-navy">{pay.patientName}</div>
+                        <div className="text-xs text-muted-foreground">{pay.doctorName}</div>
+                      </TableCell>
+                      <TableCell className="font-mono text-[11px] text-muted-foreground">
                         <div>{pay.razorpayOrderId}</div>
                         {pay.razorpayPaymentId && <div>{pay.razorpayPaymentId}</div>}
-                      </td>
-                      <td className="px-4 py-3 font-semibold text-slate-900">
+                      </TableCell>
+                      <TableCell className="font-semibold tabular-nums text-navy">
                         {formatCurrencyFromPaise(pay.amountPaise)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusMeta.badgeClass}`}
-                        >
-                          {statusMeta.label}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge meta={statusMeta} />
+                      </TableCell>
+                      <TableCell className="text-right">
                         <div className="inline-flex gap-1.5">
                           {pay.status === 'REFUND_PENDING' && (
-                            <button
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 border-amber-300 bg-amber-50 px-2.5 text-xs text-amber-900 hover:bg-amber-100"
                               onClick={() => void handleReconcile(pay.id)}
-                              className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100"
                             >
                               Sync Refund
-                            </button>
+                            </Button>
                           )}
                           {canTriggerRefund && (
-                            <button
+                            <Button
                               type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 px-2.5 text-xs"
                               onClick={() => {
                                 setRefundModalPayment(pay);
                                 setRefundReason('');
                               }}
-                              className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                             >
                               Refund
-                            </button>
+                            </Button>
                           )}
                         </div>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   );
                 })}
-              </tbody>
-            </table>
-          </div>
+              </TableBody>
+            </Table>
+          </Card>
         )
-      ) : !refundsData || refundsData.items.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          No refund records found.
-        </div>
+      ) : sortedRefunds.length === 0 ? (
+        <EmptyState
+          icon={<CreditCard className="h-5 w-5" />}
+          title="No refund records found"
+          description="Refund requests and processed reversals will appear here."
+        />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-              <tr>
-                <th className="px-4 py-3">Booking / Refund ID</th>
-                <th className="px-4 py-3">Patient / Doctor</th>
-                <th className="px-4 py-3">Reason</th>
-                <th className="px-4 py-3">Amount</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {refundsData.items.map((ref) => {
+        <Card className="overflow-hidden">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Booking / Refund ID</TableHead>
+                <TableHead>Patient / Doctor</TableHead>
+                <TableHead>Reason</TableHead>
+                <TableHead>Amount</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="text-right">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {sortedRefunds.map((ref) => {
                 const statusMeta = getRefundStatusMeta(ref.status);
                 return (
-                  <tr key={ref.id}>
-                    <td className="px-4 py-3">
-                      <div className="font-mono text-xs font-semibold text-slate-800">
+                  <TableRow key={ref.id}>
+                    <TableCell>
+                      <div className="font-mono text-xs font-semibold text-navy">
                         {ref.bookingReference}
                       </div>
-                      <div className="font-mono text-[11px] text-slate-500">
+                      <div className="font-mono text-[11px] text-muted-foreground">
                         {ref.razorpayRefundId ?? ref.id.slice(0, 8)}
                       </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-slate-900">{ref.patientName}</div>
-                      <div className="text-xs text-slate-500">{ref.doctorName}</div>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-600">{ref.reason}</td>
-                    <td className="px-4 py-3 font-semibold text-slate-900">
+                    </TableCell>
+                    <TableCell>
+                      <div className="font-medium text-navy">{ref.patientName}</div>
+                      <div className="text-xs text-muted-foreground">{ref.doctorName}</div>
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{ref.reason}</TableCell>
+                    <TableCell className="font-semibold tabular-nums text-navy">
                       {formatCurrencyFromPaise(ref.amountPaise)}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusMeta.badgeClass}`}
-                      >
-                        {statusMeta.label}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-right">
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge meta={statusMeta} />
+                    </TableCell>
+                    <TableCell className="text-right">
                       {ref.status === 'INITIATED' && (
-                        <button
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 border-amber-300 bg-amber-50 px-2.5 text-xs text-amber-900 hover:bg-amber-100"
                           onClick={() => void handleReconcile(ref.paymentId)}
-                          className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100"
                         >
                           Sync / Process
-                        </button>
+                        </Button>
                       )}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </Card>
       )}
 
       {pagination && pagination.totalPages > 1 && (
-        <div className="flex items-center justify-between text-xs text-slate-600">
+        <div className="flex items-center justify-between text-xs text-muted-foreground">
           <span>
             Page {pagination.page} of {pagination.totalPages}
           </span>
           <div className="flex gap-2">
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1 disabled:opacity-50"
             >
               Previous
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               disabled={page >= pagination.totalPages}
               onClick={() => setPage((p) => p + 1)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1 disabled:opacity-50"
             >
               Next
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
-      {cancelTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <h3 className="text-lg font-bold text-slate-900">Admin Cancel Appointment</h3>
-            <p className="mt-1 text-sm text-slate-600">
-              {cancelTarget.bookingReference} · {cancelTarget.patientName} with{' '}
-              {cancelTarget.doctorName}
-            </p>
-            <form onSubmit={handleCancelSubmit} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700">Reason</label>
-                <textarea
-                  rows={3}
-                  required
-                  minLength={3}
-                  value={cancelReason}
-                  onChange={(e) => setCancelReason(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  placeholder="Clinic closure, administrative adjustment, etc."
-                />
-              </div>
-              <label className="flex items-center gap-2 text-sm text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={initiateRefundFlag}
-                  onChange={(e) => setInitiateRefundFlag(e.target.checked)}
-                />
-                Initiate 100% refund if payment is captured
-              </label>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setCancelTarget(null)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
-                >
-                  Back
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="rounded-lg bg-rose-600 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
-                >
-                  {isSubmitting ? 'Cancelling...' : 'Confirm Cancellation'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <Dialog
+        open={Boolean(cancelTarget)}
+        onOpenChange={(open) => {
+          if (!open) setCancelTarget(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          {cancelTarget && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Admin Cancel Appointment</DialogTitle>
+                <DialogDescription>
+                  {cancelTarget.bookingReference} · {cancelTarget.patientName} with{' '}
+                  {cancelTarget.doctorName}
+                </DialogDescription>
+              </DialogHeader>
+              <form onSubmit={handleCancelSubmit} className="space-y-4">
+                <FormField label="Reason" htmlFor="admin-cancel-reason" required>
+                  <Textarea
+                    id="admin-cancel-reason"
+                    rows={3}
+                    required
+                    minLength={3}
+                    value={cancelReason}
+                    onChange={(e) => setCancelReason(e.target.value)}
+                    placeholder="Clinic closure, administrative adjustment, etc."
+                  />
+                </FormField>
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+                  <Checkbox
+                    checked={initiateRefundFlag}
+                    onCheckedChange={(checked) => setInitiateRefundFlag(checked === true)}
+                  />
+                  <span>Initiate 100% refund if payment is captured</span>
+                </label>
+                <DialogFooter>
+                  <Button type="button" variant="outline" onClick={() => setCancelTarget(null)}>
+                    Back
+                  </Button>
+                  <Button type="submit" variant="destructive" disabled={isSubmitting}>
+                    {isSubmitting ? 'Cancelling...' : 'Confirm Cancellation'}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
 
-      {refundModalPayment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <h3 className="text-lg font-bold text-slate-900">Initiate Manual Refund</h3>
-            <p className="mt-1 text-sm text-slate-600">
-              {refundModalPayment.bookingReference} · Remaining refundable:{' '}
-              {formatCurrencyFromPaise(
-                refundModalPayment.amountPaise - refundModalPayment.refundedAmountPaise,
-              )}
-            </p>
-            <form onSubmit={handleRefundSubmit} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700">Refund Reason</label>
-                <textarea
-                  rows={3}
-                  required
-                  minLength={3}
-                  value={refundReason}
-                  onChange={(e) => setRefundReason(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  placeholder="Patient support resolution, duplicate charge..."
-                />
-              </div>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setRefundModalPayment(null)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
-                >
-                  {isSubmitting ? 'Refunding...' : 'Process Refund'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <Dialog
+        open={Boolean(refundModalPayment)}
+        onOpenChange={(open) => {
+          if (!open) setRefundModalPayment(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          {refundModalPayment && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Initiate Manual Refund</DialogTitle>
+                <DialogDescription>
+                  {refundModalPayment.bookingReference} · Remaining refundable:{' '}
+                  {formatCurrencyFromPaise(
+                    refundModalPayment.amountPaise - refundModalPayment.refundedAmountPaise,
+                  )}
+                </DialogDescription>
+              </DialogHeader>
+              <form onSubmit={handleRefundSubmit} className="space-y-4">
+                <FormField label="Refund Reason" htmlFor="admin-refund-reason" required>
+                  <Textarea
+                    id="admin-refund-reason"
+                    rows={3}
+                    required
+                    minLength={3}
+                    value={refundReason}
+                    onChange={(e) => setRefundReason(e.target.value)}
+                    placeholder="Patient support resolution, duplicate charge..."
+                  />
+                </FormField>
+                <DialogFooter>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setRefundModalPayment(null)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button type="submit" disabled={isSubmitting}>
+                    {isSubmitting ? 'Refunding...' : 'Process Refund'}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

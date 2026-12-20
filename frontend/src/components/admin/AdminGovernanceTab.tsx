@@ -1,14 +1,49 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { ShieldAlert } from 'lucide-react';
 import type { AdminAuditLogItem, AdminIssueItem, IssueStatus, PaginatedResponse } from '@hms/shared';
 import { useToast } from '@/components/ToastProvider';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FormField } from '@/components/ui/form-field';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
 import { ApiClientError } from '@/lib/api-client';
+import { cn } from '@/lib/utils';
 import { adminService } from '@/services/admin.service';
 
 interface AdminGovernanceTabProps {
   onMutated?: () => void;
 }
+
+const ALL_VALUE = '__ALL__';
 
 export function AdminGovernanceTab({ onMutated }: AdminGovernanceTabProps) {
   const toast = useToast();
@@ -84,253 +119,286 @@ export function AdminGovernanceTab({ onMutated }: AdminGovernanceTabProps) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
+        <div className="inline-flex rounded-xl border border-border bg-muted/70 p-1">
           <button
             type="button"
             onClick={() => setSubTab('issues')}
-            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold ${
-              subTab === 'issues' ? 'bg-teal-700 text-white' : 'text-slate-600 hover:bg-slate-50'
-            }`}
+            className={cn(
+              'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition',
+              subTab === 'issues'
+                ? 'bg-card text-navy shadow-sm'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
           >
             Reported Issues
           </button>
           <button
             type="button"
             onClick={() => setSubTab('audit')}
-            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold ${
-              subTab === 'audit' ? 'bg-teal-700 text-white' : 'text-slate-600 hover:bg-slate-50'
-            }`}
+            className={cn(
+              'rounded-lg px-3.5 py-1.5 text-xs font-semibold transition',
+              subTab === 'audit'
+                ? 'bg-card text-navy shadow-sm'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
           >
             System Activity Logs
           </button>
         </div>
 
         {subTab === 'issues' ? (
-          <select
-            value={issueStatus}
-            onChange={(e) => {
-              setIssueStatus(e.target.value as IssueStatus | '');
+          <Select
+            value={issueStatus || ALL_VALUE}
+            onValueChange={(val) => {
+              setIssueStatus(val === ALL_VALUE ? '' : (val as IssueStatus));
               setIssuePage(1);
             }}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
           >
-            <option value="">All issue statuses</option>
-            <option value="OPEN">Open</option>
-            <option value="IN_PROGRESS">In Progress</option>
-            <option value="RESOLVED">Resolved</option>
-            <option value="CLOSED">Closed</option>
-          </select>
+            <SelectTrigger className="w-44" aria-label="Filter issue status">
+              <SelectValue placeholder="All issue statuses" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_VALUE}>All issue statuses</SelectItem>
+              <SelectItem value="OPEN">Open</SelectItem>
+              <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+              <SelectItem value="RESOLVED">Resolved</SelectItem>
+              <SelectItem value="CLOSED">Closed</SelectItem>
+            </SelectContent>
+          </Select>
         ) : (
-          <select
-            value={entityFilter}
-            onChange={(e) => setEntityFilter(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+          <Select
+            value={entityFilter || ALL_VALUE}
+            onValueChange={(val) => setEntityFilter(val === ALL_VALUE ? '' : val)}
           >
-            <option value="">All entity types</option>
-            <option value="doctor">Doctors</option>
-            <option value="patient">Patients</option>
-            <option value="appointment">Appointments</option>
-            <option value="refund">Refunds</option>
-            <option value="clinic">Clinics</option>
-            <option value="specialization">Specializations</option>
-            <option value="service_catalog">Services Catalog</option>
-            <option value="reported_issue">Reported Issues</option>
-          </select>
+            <SelectTrigger className="w-48" aria-label="Filter entity type">
+              <SelectValue placeholder="All entity types" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_VALUE}>All entity types</SelectItem>
+              <SelectItem value="doctor">Doctors</SelectItem>
+              <SelectItem value="patient">Patients</SelectItem>
+              <SelectItem value="appointment">Appointments</SelectItem>
+              <SelectItem value="refund">Refunds</SelectItem>
+              <SelectItem value="clinic">Clinics</SelectItem>
+              <SelectItem value="specialization">Specializations</SelectItem>
+              <SelectItem value="service_catalog">Services Catalog</SelectItem>
+              <SelectItem value="reported_issue">Reported Issues</SelectItem>
+            </SelectContent>
+          </Select>
         )}
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
       {isLoading ? (
-        <div className="h-44 animate-pulse rounded-2xl border border-slate-200 bg-white" />
+        <Skeleton className="h-48 w-full rounded-xl" />
       ) : subTab === 'issues' ? (
         !issuesData || issuesData.items.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-            No reported issues match this filter.
-          </div>
+          <EmptyState
+            icon={<ShieldAlert className="h-5 w-5" />}
+            title="No reported issues match this filter"
+            description="User-submitted escalations and billing/support tickets appear here."
+          />
         ) : (
           <div className="space-y-3">
-            <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3">Subject &amp; Category</th>
-                    <th className="px-4 py-3">Reporter</th>
-                    <th className="px-4 py-3">Description</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
+            <Card className="overflow-hidden">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Subject &amp; Category</TableHead>
+                    <TableHead>Reporter</TableHead>
+                    <TableHead>Description</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {issuesData.items.map((issue) => (
-                    <tr key={issue.id}>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">{issue.subject}</div>
-                        <div className="text-xs text-slate-500">
+                    <TableRow key={issue.id}>
+                      <TableCell>
+                        <div className="font-medium text-navy">{issue.subject}</div>
+                        <div className="text-xs text-muted-foreground">
                           {issue.category}
                           {issue.bookingReference ? ` · Ref ${issue.bookingReference}` : ''}
                         </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="text-slate-800">{issue.reporterName}</div>
-                        <div className="text-xs text-slate-500">
+                      </TableCell>
+                      <TableCell>
+                        <div className="text-foreground">{issue.reporterName}</div>
+                        <div className="text-xs text-muted-foreground">
                           {issue.reporterEmail} · {issue.reporterRole}
                         </div>
-                      </td>
-                      <td className="max-w-xs px-4 py-3 text-xs text-slate-600">
+                      </TableCell>
+                      <TableCell className="max-w-xs text-xs text-muted-foreground">
                         <div>{issue.description}</div>
                         {issue.resolutionNotes && (
-                          <div className="mt-1 text-teal-800">
+                          <div className="mt-1 font-medium text-primary">
                             Resolution: {issue.resolutionNotes}
                           </div>
                         )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-800">
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={
+                            issue.status === 'OPEN'
+                              ? 'warning'
+                              : issue.status === 'IN_PROGRESS'
+                                ? 'info'
+                                : 'success'
+                          }
+                        >
                           {issue.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2.5 text-xs"
                           onClick={() => {
                             setEditIssue(issue);
                             setNextIssueStatus(issue.status);
                             setResolutionNotes(issue.resolutionNotes ?? '');
                           }}
-                          className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                         >
                           Update
-                        </button>
-                      </td>
-                    </tr>
+                        </Button>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </TableBody>
+              </Table>
+            </Card>
             {issuesData.pagination.totalPages > 1 && (
-              <div className="flex items-center justify-between text-xs text-slate-600">
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span>
                   Page {issuesData.pagination.page} of {issuesData.pagination.totalPages}
                 </span>
                 <div className="flex gap-2">
-                  <button
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     disabled={issuePage <= 1}
                     onClick={() => setIssuePage((p) => Math.max(1, p - 1))}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1 disabled:opacity-50"
                   >
                     Previous
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     disabled={issuePage >= issuesData.pagination.totalPages}
                     onClick={() => setIssuePage((p) => p + 1)}
-                    className="rounded-lg border border-slate-300 bg-white px-3 py-1 disabled:opacity-50"
                   >
                     Next
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
           </div>
         )
       ) : logs.length === 0 ? (
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          No system activity logs found.
-        </div>
+        <EmptyState
+          icon={<ShieldAlert className="h-5 w-5" />}
+          title="No system activity logs found"
+          description="Administrative actions will be recorded chronologically here."
+        />
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-            <thead className="bg-slate-50 font-semibold uppercase text-slate-500">
-              <tr>
-                <th className="px-4 py-3">Timestamp</th>
-                <th className="px-4 py-3">Action</th>
-                <th className="px-4 py-3">Actor</th>
-                <th className="px-4 py-3">Entity</th>
-                <th className="px-4 py-3">Details</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
+        <Card className="overflow-hidden">
+          <Table className="text-xs">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Timestamp</TableHead>
+                <TableHead>Action</TableHead>
+                <TableHead>Actor</TableHead>
+                <TableHead>Entity</TableHead>
+                <TableHead>Details</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {logs.map((log) => (
-                <tr key={log.id}>
-                  <td className="whitespace-nowrap px-4 py-3 text-slate-500">
+                <TableRow key={log.id}>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">
                     {new Date(log.createdAt).toLocaleString()}
-                  </td>
-                  <td className="px-4 py-3 font-mono font-semibold text-slate-900">{log.action}</td>
-                  <td className="px-4 py-3 text-slate-700">
+                  </TableCell>
+                  <TableCell className="font-mono font-semibold text-navy">{log.action}</TableCell>
+                  <TableCell className="text-foreground">
                     {log.actorEmail ?? 'System'}
                     {log.actorRole ? ` (${log.actorRole})` : ''}
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
                     {log.entityType}
                     {log.entityId ? ` · ${log.entityId.slice(0, 8)}` : ''}
-                  </td>
-                  <td className="max-w-xs truncate px-4 py-3 font-mono text-[11px] text-slate-500">
+                  </TableCell>
+                  <TableCell className="max-w-xs truncate font-mono text-[11px] text-muted-foreground">
                     {JSON.stringify(log.metadata)}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </TableBody>
+          </Table>
+        </Card>
       )}
 
-      {editIssue && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
-            <h3 className="text-lg font-bold text-slate-900">Resolve / Update Issue</h3>
-            <p className="mt-1 text-sm text-slate-600">{editIssue.subject}</p>
-            <form onSubmit={handleSaveIssue} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-slate-700">Status</label>
-                <select
-                  value={nextIssueStatus}
-                  onChange={(e) => setNextIssueStatus(e.target.value as IssueStatus)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                >
-                  <option value="OPEN">Open</option>
-                  <option value="IN_PROGRESS">In Progress</option>
-                  <option value="RESOLVED">Resolved</option>
-                  <option value="CLOSED">Closed</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700">
-                  Resolution Notes
-                </label>
-                <textarea
-                  rows={3}
-                  value={resolutionNotes}
-                  onChange={(e) => setResolutionNotes(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  placeholder="Summary of investigation and action taken..."
-                />
-              </div>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setEditIssue(null)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700 hover:bg-slate-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
-                >
-                  {isSaving ? 'Saving...' : 'Save Update'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <Dialog
+        open={Boolean(editIssue)}
+        onOpenChange={(open) => {
+          if (!open) setEditIssue(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          {editIssue && (
+            <>
+              <DialogHeader>
+                <DialogTitle>Resolve / Update Issue</DialogTitle>
+                <DialogDescription>{editIssue.subject}</DialogDescription>
+              </DialogHeader>
+              <form onSubmit={handleSaveIssue} className="space-y-4">
+                <FormField label="Status" htmlFor="issue-next-status">
+                  <Select
+                    value={nextIssueStatus}
+                    onValueChange={(val) => setNextIssueStatus(val as IssueStatus)}
+                  >
+                    <SelectTrigger id="issue-next-status">
+                      <SelectValue placeholder="Choose status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="OPEN">Open</SelectItem>
+                      <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+                      <SelectItem value="RESOLVED">Resolved</SelectItem>
+                      <SelectItem value="CLOSED">Closed</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </FormField>
+
+                <FormField label="Resolution Notes" htmlFor="issue-resolution-notes">
+                  <Textarea
+                    id="issue-resolution-notes"
+                    rows={3}
+                    value={resolutionNotes}
+                    onChange={(e) => setResolutionNotes(e.target.value)}
+                    placeholder="Summary of investigation and action taken..."
+                  />
+                </FormField>
+
+                <DialogFooter>
+                  <Button type="button" variant="outline" onClick={() => setEditIssue(null)}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" disabled={isSaving}>
+                    {isSaving ? 'Saving...' : 'Save Update'}
+                  </Button>
+                </DialogFooter>
+              </form>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

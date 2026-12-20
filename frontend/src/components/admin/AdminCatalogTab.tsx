@@ -1,13 +1,32 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { Building2, Plus } from 'lucide-react';
 import type {
   AdminCatalogServiceItem,
   AdminClinicItem,
   AdminSpecializationItem,
 } from '@hms/shared';
 import { useToast } from '@/components/ToastProvider';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
 import { ApiClientError } from '@/lib/api-client';
+import { cn } from '@/lib/utils';
 import { adminService } from '@/services/admin.service';
 
 interface AdminCatalogTabProps {
@@ -134,15 +153,18 @@ export function AdminCatalogTab({ onMutated }: AdminCatalogTabProps) {
 
   return (
     <div className="space-y-4">
-      <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
+      <div className="inline-flex rounded-xl border border-border bg-muted/70 p-1">
         {(['specializations', 'services', 'clinics'] as const).map((key) => (
           <button
             key={key}
             type="button"
             onClick={() => setSection(key)}
-            className={`rounded-md px-3.5 py-1.5 text-xs font-semibold capitalize ${
-              section === key ? 'bg-teal-700 text-white' : 'text-slate-600 hover:bg-slate-50'
-            }`}
+            className={cn(
+              'rounded-lg px-3.5 py-1.5 text-xs font-semibold capitalize transition',
+              section === key
+                ? 'bg-card text-navy shadow-sm'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
           >
             {key === 'clinics' ? 'Hospitals & Clinics' : key}
           </button>
@@ -150,80 +172,85 @@ export function AdminCatalogTab({ onMutated }: AdminCatalogTabProps) {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {error}
-        </div>
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
 
       {section === 'specializations' && (
         <div className="grid gap-6 lg:grid-cols-3">
-          <form
-            onSubmit={handleCreateSpec}
-            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-          >
-            <h3 className="text-sm font-bold text-slate-900">Add Specialization</h3>
-            <input
-              type="text"
-              required
-              minLength={2}
-              value={specName}
-              onChange={(e) => setSpecName(e.target.value)}
-              placeholder="e.g., Endocrinology"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <textarea
-              rows={2}
-              value={specDesc}
-              onChange={(e) => setSpecDesc(e.target.value)}
-              placeholder="Short description (optional)"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="w-full rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
-            >
-              Add Specialization
-            </button>
-          </form>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">Add Specialization</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleCreateSpec} className="space-y-3">
+                <FormField label="Name" htmlFor="spec-name" required>
+                  <Input
+                    id="spec-name"
+                    type="text"
+                    required
+                    minLength={2}
+                    value={specName}
+                    onChange={(e) => setSpecName(e.target.value)}
+                    placeholder="e.g., Endocrinology"
+                  />
+                </FormField>
+                <FormField label="Description" htmlFor="spec-desc">
+                  <Textarea
+                    id="spec-desc"
+                    rows={2}
+                    value={specDesc}
+                    onChange={(e) => setSpecDesc(e.target.value)}
+                    placeholder="Short description (optional)"
+                  />
+                </FormField>
+                <Button type="submit" className="w-full" disabled={isSaving}>
+                  <Plus className="h-4 w-4" />
+                  <span>Add Specialization</span>
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-2">
+          <Card className="overflow-hidden lg:col-span-2">
             {isLoading ? (
-              <div className="p-6 text-sm text-slate-500">Loading specializations...</div>
+              <div className="p-5">
+                <Skeleton className="h-40 w-full rounded-xl" />
+              </div>
             ) : (
-              <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3">Name</th>
-                    <th className="px-4 py-3">Doctors</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Doctors</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {specializations.map((spec) => (
-                    <tr key={spec.id}>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">{spec.name}</div>
+                    <TableRow key={spec.id}>
+                      <TableCell>
+                        <div className="font-medium text-navy">{spec.name}</div>
                         {spec.description && (
-                          <div className="text-xs text-slate-500">{spec.description}</div>
+                          <div className="text-xs text-muted-foreground">{spec.description}</div>
                         )}
-                      </td>
-                      <td className="px-4 py-3 text-slate-700">{spec.doctorCount}</td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                            spec.isActive
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-slate-200 text-slate-600'
-                          }`}
-                        >
+                      </TableCell>
+                      <TableCell className="tabular-nums text-foreground">
+                        {spec.doctorCount}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={spec.isActive ? 'success' : 'neutral'}>
                           {spec.isActive ? 'Active' : 'Inactive'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2.5 text-xs"
                           onClick={() =>
                             void adminService
                               .updateSpecialization(spec.id, { isActive: !spec.isActive })
@@ -232,89 +259,93 @@ export function AdminCatalogTab({ onMutated }: AdminCatalogTabProps) {
                                 return loadAll();
                               })
                           }
-                          className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                         >
                           {spec.isActive ? 'Deactivate' : 'Activate'}
-                        </button>
-                      </td>
-                    </tr>
+                        </Button>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             )}
-          </div>
+          </Card>
         </div>
       )}
 
       {section === 'services' && (
         <div className="grid gap-6 lg:grid-cols-3">
-          <form
-            onSubmit={handleCreateService}
-            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-          >
-            <h3 className="text-sm font-bold text-slate-900">Add Catalog Service</h3>
-            <input
-              type="text"
-              required
-              minLength={2}
-              value={svcName}
-              onChange={(e) => setSvcName(e.target.value)}
-              placeholder="e.g., ECG & Echo Screening"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <textarea
-              rows={2}
-              value={svcDesc}
-              onChange={(e) => setSvcDesc(e.target.value)}
-              placeholder="Service description (optional)"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="w-full rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
-            >
-              Add Service
-            </button>
-          </form>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">Add Catalog Service</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleCreateService} className="space-y-3">
+                <FormField label="Service Name" htmlFor="cat-svc-name" required>
+                  <Input
+                    id="cat-svc-name"
+                    type="text"
+                    required
+                    minLength={2}
+                    value={svcName}
+                    onChange={(e) => setSvcName(e.target.value)}
+                    placeholder="e.g., ECG & Echo Screening"
+                  />
+                </FormField>
+                <FormField label="Description" htmlFor="cat-svc-desc">
+                  <Textarea
+                    id="cat-svc-desc"
+                    rows={2}
+                    value={svcDesc}
+                    onChange={(e) => setSvcDesc(e.target.value)}
+                    placeholder="Service description (optional)"
+                  />
+                </FormField>
+                <Button type="submit" className="w-full" disabled={isSaving}>
+                  <Plus className="h-4 w-4" />
+                  <span>Add Service</span>
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-2">
+          <Card className="overflow-hidden lg:col-span-2">
             {isLoading ? (
-              <div className="p-6 text-sm text-slate-500">Loading services...</div>
+              <div className="p-5">
+                <Skeleton className="h-40 w-full rounded-xl" />
+              </div>
             ) : (
-              <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3">Service Name</th>
-                    <th className="px-4 py-3">Doctors Using</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Service Name</TableHead>
+                    <TableHead>Doctors Using</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {services.map((svc) => (
-                    <tr key={svc.id}>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">{svc.name}</div>
+                    <TableRow key={svc.id}>
+                      <TableCell>
+                        <div className="font-medium text-navy">{svc.name}</div>
                         {svc.description && (
-                          <div className="text-xs text-slate-500">{svc.description}</div>
+                          <div className="text-xs text-muted-foreground">{svc.description}</div>
                         )}
-                      </td>
-                      <td className="px-4 py-3 text-slate-700">{svc.doctorCount}</td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                            svc.isActive
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-slate-200 text-slate-600'
-                          }`}
-                        >
+                      </TableCell>
+                      <TableCell className="tabular-nums text-foreground">
+                        {svc.doctorCount}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={svc.isActive ? 'success' : 'neutral'}>
                           {svc.isActive ? 'Active' : 'Inactive'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2.5 text-xs"
                           onClick={() =>
                             void adminService
                               .updateService(svc.id, { isActive: !svc.isActive })
@@ -323,127 +354,140 @@ export function AdminCatalogTab({ onMutated }: AdminCatalogTabProps) {
                                 return loadAll();
                               })
                           }
-                          className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                         >
                           {svc.isActive ? 'Deactivate' : 'Activate'}
-                        </button>
-                      </td>
-                    </tr>
+                        </Button>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             )}
-          </div>
+          </Card>
         </div>
       )}
 
       {section === 'clinics' && (
         <div className="grid gap-6 lg:grid-cols-3">
-          <form
-            onSubmit={handleCreateClinic}
-            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-          >
-            <h3 className="text-sm font-bold text-slate-900">Add Hospital / Clinic</h3>
-            <input
-              type="text"
-              required
-              placeholder="Clinic or Hospital Name"
-              value={clinicForm.name}
-              onChange={(e) => setClinicForm((f) => ({ ...f, name: e.target.value }))}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <input
-              type="text"
-              required
-              placeholder="Street Address"
-              value={clinicForm.address}
-              onChange={(e) => setClinicForm((f) => ({ ...f, address: e.target.value }))}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                required
-                placeholder="City"
-                value={clinicForm.city}
-                onChange={(e) => setClinicForm((f) => ({ ...f, city: e.target.value }))}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                type="text"
-                required
-                placeholder="State"
-                value={clinicForm.state}
-                onChange={(e) => setClinicForm((f) => ({ ...f, state: e.target.value }))}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                type="text"
-                placeholder="Postal Code"
-                value={clinicForm.postalCode}
-                onChange={(e) => setClinicForm((f) => ({ ...f, postalCode: e.target.value }))}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                type="text"
-                placeholder="Phone"
-                value={clinicForm.phone}
-                onChange={(e) => setClinicForm((f) => ({ ...f, phone: e.target.value }))}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={isSaving}
-              className="w-full rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
-            >
-              Add Clinic
-            </button>
-          </form>
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">Add Hospital / Clinic</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleCreateClinic} className="space-y-3">
+                <FormField label="Clinic / Hospital Name" htmlFor="clinic-name" required>
+                  <Input
+                    id="clinic-name"
+                    type="text"
+                    required
+                    placeholder="Clinic or Hospital Name"
+                    value={clinicForm.name}
+                    onChange={(e) => setClinicForm((f) => ({ ...f, name: e.target.value }))}
+                  />
+                </FormField>
+                <FormField label="Street Address" htmlFor="clinic-addr" required>
+                  <Input
+                    id="clinic-addr"
+                    type="text"
+                    required
+                    placeholder="Street Address"
+                    value={clinicForm.address}
+                    onChange={(e) => setClinicForm((f) => ({ ...f, address: e.target.value }))}
+                  />
+                </FormField>
+                <div className="grid grid-cols-2 gap-2">
+                  <FormField label="City" htmlFor="clinic-city" required>
+                    <Input
+                      id="clinic-city"
+                      type="text"
+                      required
+                      placeholder="City"
+                      value={clinicForm.city}
+                      onChange={(e) => setClinicForm((f) => ({ ...f, city: e.target.value }))}
+                    />
+                  </FormField>
+                  <FormField label="State" htmlFor="clinic-state" required>
+                    <Input
+                      id="clinic-state"
+                      type="text"
+                      required
+                      placeholder="State"
+                      value={clinicForm.state}
+                      onChange={(e) => setClinicForm((f) => ({ ...f, state: e.target.value }))}
+                    />
+                  </FormField>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <FormField label="Postal Code" htmlFor="clinic-postal">
+                    <Input
+                      id="clinic-postal"
+                      type="text"
+                      placeholder="Postal Code"
+                      value={clinicForm.postalCode}
+                      onChange={(e) => setClinicForm((f) => ({ ...f, postalCode: e.target.value }))}
+                    />
+                  </FormField>
+                  <FormField label="Phone" htmlFor="clinic-phone">
+                    <Input
+                      id="clinic-phone"
+                      type="text"
+                      placeholder="Phone"
+                      value={clinicForm.phone}
+                      onChange={(e) => setClinicForm((f) => ({ ...f, phone: e.target.value }))}
+                    />
+                  </FormField>
+                </div>
+                <Button type="submit" className="w-full" disabled={isSaving}>
+                  <Plus className="h-4 w-4" />
+                  <span>Add Clinic</span>
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
 
-          <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm lg:col-span-2">
+          <Card className="overflow-hidden lg:col-span-2">
             {isLoading ? (
-              <div className="p-6 text-sm text-slate-500">Loading clinics...</div>
-            ) : clinics.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">
-                No centralized clinics added yet.
+              <div className="p-5">
+                <Skeleton className="h-40 w-full rounded-xl" />
               </div>
+            ) : clinics.length === 0 ? (
+              <EmptyState
+                icon={<Building2 className="h-5 w-5" />}
+                title="No centralized clinics added yet"
+                description="Add a clinic or hospital branch to manage verified locations."
+                className="border-0"
+              />
             ) : (
-              <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-                <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3">Clinic / Hospital</th>
-                    <th className="px-4 py-3">Location</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Clinic / Hospital</TableHead>
+                    <TableHead>Location</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {clinics.map((clinic) => (
-                    <tr key={clinic.id}>
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">{clinic.name}</div>
-                        <div className="text-xs text-slate-500">{clinic.address}</div>
-                      </td>
-                      <td className="px-4 py-3 text-slate-700">
+                    <TableRow key={clinic.id}>
+                      <TableCell>
+                        <div className="font-medium text-navy">{clinic.name}</div>
+                        <div className="text-xs text-muted-foreground">{clinic.address}</div>
+                      </TableCell>
+                      <TableCell className="text-foreground">
                         {clinic.city}, {clinic.state}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                            clinic.isActive
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-slate-200 text-slate-600'
-                          }`}
-                        >
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={clinic.isActive ? 'success' : 'neutral'}>
                           {clinic.isActive ? 'Active' : 'Inactive'}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2.5 text-xs"
                           onClick={() =>
                             void adminService
                               .updateClinic(clinic.id, { isActive: !clinic.isActive })
@@ -452,17 +496,16 @@ export function AdminCatalogTab({ onMutated }: AdminCatalogTabProps) {
                                 return loadAll();
                               })
                           }
-                          className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
                         >
                           {clinic.isActive ? 'Deactivate' : 'Activate'}
-                        </button>
-                      </td>
-                    </tr>
+                        </Button>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             )}
-          </div>
+          </Card>
         </div>
       )}
     </div>
