@@ -172,7 +172,7 @@ export function PublicDoctorProfileClient({
     <div className="min-h-screen bg-background">
       <PublicHeader showBackToDirectory />
 
-      <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl px-4 py-8 outline-none sm:px-6 sm:py-10">
         {isLoading ? (
           <div className="space-y-4">
             <Skeleton className="h-56 w-full rounded-xl" />

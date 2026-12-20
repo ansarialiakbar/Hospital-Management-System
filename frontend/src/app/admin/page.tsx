@@ -116,7 +116,7 @@ export default function AdminPortalPage() {
                       aria-current={active ? 'page' : undefined}
                       onClick={() => setActiveTab(tab.id)}
                       className={cn(
-                        'flex shrink-0 items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors',
+                        'flex min-h-[40px] shrink-0 items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                         active
                           ? 'bg-navy text-navy-foreground shadow-sm'
                           : 'text-muted-foreground hover:bg-muted hover:text-foreground',

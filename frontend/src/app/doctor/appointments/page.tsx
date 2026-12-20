@@ -87,9 +87,10 @@ export default function DoctorAppointmentsPage() {
               <button
                 key={tab}
                 type="button"
+                aria-pressed={active}
                 onClick={() => handleScopeChange(tab)}
                 className={cn(
-                  'rounded-lg px-4 py-1.5 text-sm font-semibold capitalize transition',
+                  'min-h-[36px] rounded-lg px-4 py-1.5 text-sm font-semibold capitalize transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   active
                     ? 'bg-card text-navy shadow-sm'
                     : 'text-muted-foreground hover:text-foreground',

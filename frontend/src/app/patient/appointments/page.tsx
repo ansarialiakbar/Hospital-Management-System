@@ -94,9 +94,10 @@ export default function PatientAppointmentsPage() {
                 <button
                   key={tab}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => handleScopeChange(tab)}
                   className={cn(
-                    'rounded-lg px-4 py-1.5 text-sm font-semibold capitalize transition',
+                    'min-h-[36px] rounded-lg px-4 py-1.5 text-sm font-semibold capitalize transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     active
                       ? 'bg-card text-navy shadow-sm'
                       : 'text-muted-foreground hover:text-foreground',
@@ -112,8 +113,9 @@ export default function PatientAppointmentsPage() {
             <Button
               type="button"
               size="sm"
+              aria-pressed={viewMode === 'cards'}
               variant={viewMode === 'cards' ? 'default' : 'ghost'}
-              className="h-7 px-2.5 text-xs"
+              className="h-8 px-2.5 text-xs sm:h-7"
               onClick={() => setViewMode('cards')}
             >
               <LayoutGrid className="h-3.5 w-3.5" />
@@ -122,8 +124,9 @@ export default function PatientAppointmentsPage() {
             <Button
               type="button"
               size="sm"
+              aria-pressed={viewMode === 'table'}
               variant={viewMode === 'table' ? 'default' : 'ghost'}
-              className="h-7 px-2.5 text-xs"
+              className="h-8 px-2.5 text-xs sm:h-7"
               onClick={() => setViewMode('table')}
             >
               <Table2 className="h-3.5 w-3.5" />

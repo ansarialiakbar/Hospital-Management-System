@@ -383,18 +383,28 @@ export default function DoctorAvailabilityPage() {
                     </div>
                     <div className="mt-1 grid grid-cols-7 gap-1.5">
                       {Array.from({ length: firstDayOffset }).map((_, idx) => (
-                        <div key={`empty-${idx}`} className="h-20 rounded-lg bg-muted/40" />
+                        <div key={`empty-${idx}`} className="h-16 rounded-lg bg-muted/40 sm:h-20" />
                       ))}
                       {calendar.days.map((day) => {
                         const isSelected = selectedDate === day.date;
                         const dayNum = Number(day.date.slice(8, 10));
+                        const dayAriaLabel = [
+                          day.date,
+                          day.isBlockedOrHoliday ? 'Off' : '',
+                          day.availableCount > 0 ? `${day.availableCount} open` : '',
+                          day.bookedCount > 0 ? `${day.bookedCount} booked` : '',
+                        ]
+                          .filter(Boolean)
+                          .join(', ');
                         return (
                           <button
                             key={day.date}
                             type="button"
+                            aria-pressed={isSelected}
+                            aria-label={dayAriaLabel}
                             onClick={() => setSelectedDate(day.date)}
                             className={cn(
-                              'flex h-20 flex-col justify-between rounded-xl border p-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                              'flex h-16 flex-col justify-between rounded-xl border p-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-20 sm:p-2',
                               isSelected
                                 ? 'border-primary bg-accent/70 ring-1 ring-primary'
                                 : day.isBlockedOrHoliday

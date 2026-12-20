@@ -125,7 +125,7 @@ export default function PublicDoctorsDirectoryPage() {
     <div className="min-h-screen bg-background">
       <PublicHeader />
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-8 outline-none sm:px-6 sm:py-10">
         <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <h1 className="text-3xl font-bold text-navy">Find Verified Doctors</h1>

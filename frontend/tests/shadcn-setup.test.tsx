@@ -23,6 +23,6 @@ describe('shadcn/ui setup', () => {
     );
     const link = screen.getByRole('link', { name: 'Browse Doctors' });
     expect(link).toHaveAttribute('href', '/doctors');
-    expect(link).toHaveClass('h-8');
+    expect(link).toHaveClass('h-9', 'sm:h-8');
   });
 });

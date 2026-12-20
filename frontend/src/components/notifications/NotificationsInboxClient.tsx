@@ -87,9 +87,10 @@ export function NotificationsInboxClient({
       <div className="mb-4 inline-flex items-center gap-1 rounded-xl border border-border bg-muted/70 p-1">
         <button
           type="button"
+          aria-pressed={!unreadOnly}
           onClick={() => setUnreadOnly(false)}
           className={cn(
-            'rounded-lg px-4 py-1.5 text-sm font-semibold transition',
+            'min-h-[36px] rounded-lg px-4 py-1.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             !unreadOnly ? 'bg-card text-navy shadow-sm' : 'text-muted-foreground hover:text-foreground',
           )}
         >
@@ -97,9 +98,10 @@ export function NotificationsInboxClient({
         </button>
         <button
           type="button"
+          aria-pressed={unreadOnly}
           onClick={() => setUnreadOnly(true)}
           className={cn(
-            'rounded-lg px-4 py-1.5 text-sm font-semibold transition',
+            'min-h-[36px] rounded-lg px-4 py-1.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             unreadOnly ? 'bg-card text-navy shadow-sm' : 'text-muted-foreground hover:text-foreground',
           )}
         >

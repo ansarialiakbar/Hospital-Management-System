@@ -206,6 +206,8 @@ describe('Queue Management & Live Tracker UI', () => {
     expect(screen.getByTestId('estimated-wait-appt-2')).toHaveTextContent('~18 mins');
     expect(screen.getByText(/Estimated wait time only/i)).toBeInTheDocument();
     expect(screen.getByText(/running approximately 5 minutes behind schedule/i)).toBeInTheDocument();
-    expect(socketEmitMock).toHaveBeenCalledWith('queue:subscribe', { appointmentId: 'appt-2' });
+    await waitFor(() => {
+      expect(socketEmitMock).toHaveBeenCalledWith('queue:subscribe', { appointmentId: 'appt-2' });
+    });
   });
 });

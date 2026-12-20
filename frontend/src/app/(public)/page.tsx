@@ -19,7 +19,7 @@ export default function HomePage() {
     <div className="min-h-screen bg-background">
       <PublicHeader />
 
-      <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-12 outline-none sm:px-6 sm:py-16">
         <section className="grid gap-10 lg:grid-cols-12 lg:items-center">
           <div className="lg:col-span-7">
             <Badge variant="teal" className="px-3 py-1 text-xs font-semibold">

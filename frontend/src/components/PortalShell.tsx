@@ -95,6 +95,12 @@ export function PortalShell({
 
   return (
     <div className="min-h-screen bg-background">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-navy focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-navy-foreground focus:shadow-elevated"
+      >
+        Skip to main content
+      </a>
       <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3 md:gap-6">
@@ -303,8 +309,9 @@ export function PortalShell({
                 <Link
                   key={item.href}
                   href={item.href}
+                  aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'whitespace-nowrap rounded-full px-3 py-1 transition-colors',
+                    'whitespace-nowrap rounded-full px-3 py-1.5 transition-colors',
                     active
                       ? 'bg-primary font-semibold text-primary-foreground shadow-sm'
                       : 'border border-border bg-card text-muted-foreground',
@@ -318,7 +325,7 @@ export function PortalShell({
         )}
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-7 sm:px-6">
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-7 outline-none sm:px-6">
         <div className="mb-6 flex flex-col gap-4 border-b border-border/80 pb-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-2xl font-bold text-navy sm:text-[1.65rem]">{title}</h1>
