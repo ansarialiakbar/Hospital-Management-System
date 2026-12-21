@@ -49,6 +49,9 @@ apiV1Router.get('/ready', async (_req, res) => {
 
   try {
     const redis = getRedisConnection();
+    if (redis.status === 'wait') {
+      await redis.connect();
+    }
     const pong = await redis.ping();
     redisConnected = pong === 'PONG';
   } catch {
