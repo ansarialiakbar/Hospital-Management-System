@@ -20,7 +20,7 @@ COPY tsconfig.base.json ./
 COPY shared ./shared
 COPY frontend ./frontend
 
-RUN npm run build --workspace=@hms/shared && npm run build --workspace=@hms/frontend
+RUN mkdir -p /app/frontend/public && npm run build --workspace=@hms/shared && npm run build --workspace=@hms/frontend
 
 FROM node:20-alpine AS runner
 WORKDIR /app
