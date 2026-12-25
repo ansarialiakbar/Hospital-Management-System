@@ -14,6 +14,8 @@ const {
   listAppointmentsMock,
   listIssuesMock,
   updateIssueMock,
+  getContactSettingsMock,
+  updateContactSettingsMock,
 } = vi.hoisted(() => ({
   getDashboardMock: vi.fn(),
   listDoctorsMock: vi.fn(),
@@ -25,6 +27,8 @@ const {
   listAppointmentsMock: vi.fn(),
   listIssuesMock: vi.fn(),
   updateIssueMock: vi.fn(),
+  getContactSettingsMock: vi.fn(),
+  updateContactSettingsMock: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -77,6 +81,8 @@ vi.mock('@/services/admin.service', () => ({
     listAppointments: listAppointmentsMock,
     listIssues: listIssuesMock,
     updateIssue: updateIssueMock,
+    getContactSettings: getContactSettingsMock,
+    updateContactSettings: updateContactSettingsMock,
   },
 }));
 
@@ -188,6 +194,18 @@ describe('Admin Dashboard UI', () => {
     ]);
 
     decideDoctorApprovalMock.mockResolvedValue({});
+    getContactSettingsMock.mockResolvedValue({
+      phone: '+91 98765 00001',
+      whatsapp: '+91 98765 00002',
+      email: 'support@hms.local',
+      address: null,
+    });
+    updateContactSettingsMock.mockResolvedValue({
+      phone: '+91 98765 12345',
+      whatsapp: '+91 98765 67890',
+      email: 'care@hms.local',
+      address: '22 Health Ave',
+    });
   });
 
   it('renders platform statistics and allows approving a pending doctor', async () => {
@@ -212,5 +230,37 @@ describe('Admin Dashboard UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Deactivate' }));
     expect(await screen.findByText('Deactivate Doctor Account?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  });
+
+  it('loads and updates footer phone, whatsapp, email, and address in Contact & Footer tab', async () => {
+    render(<AdminPortalPage />);
+
+    await screen.findByText('13 / 14 active');
+    fireEvent.click(screen.getByRole('button', { name: 'Contact & Footer' }));
+
+    const phoneInput = (await screen.findByLabelText('Support Phone Number')) as HTMLInputElement;
+    const whatsappInput = screen.getByLabelText('WhatsApp Number') as HTMLInputElement;
+    const emailInput = screen.getByLabelText('Support Email') as HTMLInputElement;
+    const addressInput = screen.getByLabelText('Office / Helpdesk Address (Optional)') as HTMLTextAreaElement;
+
+    expect(phoneInput.value).toBe('+91 98765 00001');
+    expect(whatsappInput.value).toBe('+91 98765 00002');
+    expect(emailInput.value).toBe('support@hms.local');
+
+    fireEvent.change(phoneInput, { target: { value: '+91 98765 12345' } });
+    fireEvent.change(whatsappInput, { target: { value: '+91 98765 67890' } });
+    fireEvent.change(emailInput, { target: { value: 'care@hms.local' } });
+    fireEvent.change(addressInput, { target: { value: '22 Health Ave' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /save contact settings/i }));
+
+    await waitFor(() => {
+      expect(updateContactSettingsMock).toHaveBeenCalledWith({
+        phone: '+91 98765 12345',
+        whatsapp: '+91 98765 67890',
+        email: 'care@hms.local',
+        address: '22 Health Ave',
+      });
+    });
   });
 });

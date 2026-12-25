@@ -191,3 +191,10 @@ export interface AdminDashboardOverview {
 }
 
 export type AdminDoctorApprovalStatusFilter = DoctorApprovalStatus;
+
+export interface PublicContactSettings {
+  phone: string | null;
+  whatsapp: string | null;
+  email: string | null;
+  address: string | null;
+}

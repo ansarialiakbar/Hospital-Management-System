@@ -1,17 +1,43 @@
-import React from 'react';
+'use client';
+
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Globe, Mail, MapPin, Phone } from 'lucide-react';
+import { Globe, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
+import type { PublicContactSettings } from '@hms/shared';
 import { Separator } from '@/components/ui/separator';
-import { getSiteConfig } from '@/lib/site-config';
+import { formatWhatsappHref, getSiteConfig } from '@/lib/site-config';
+import { siteService } from '@/services/site.service';
 
 const LINK_CLASSES =
   'text-sm text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:rounded-sm';
 
 export function PublicFooter() {
   const site = getSiteConfig();
+  const [dynamicContact, setDynamicContact] = useState<PublicContactSettings | null>(null);
   const currentYear = new Date().getFullYear();
+
+  useEffect(() => {
+    let cancelled = false;
+    void siteService.getPublicContact().then((data) => {
+      if (!cancelled && data) {
+        setDynamicContact(data);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const contact = {
+    email: dynamicContact?.email ?? site.contact.email,
+    phone: dynamicContact?.phone ?? site.contact.phone,
+    whatsapp: dynamicContact?.whatsapp ?? site.contact.whatsapp,
+    address: dynamicContact?.address ?? site.contact.address,
+  };
+
+  const whatsappHref = contact.whatsapp ? formatWhatsappHref(contact.whatsapp) : null;
   const hasContactDetails = Boolean(
-    site.contact.email || site.contact.phone || site.contact.address,
+    contact.email || contact.phone || contact.whatsapp || contact.address,
   );
 
   return (
@@ -141,26 +167,42 @@ export function PublicFooter() {
             </h2>
             {hasContactDetails ? (
               <ul className="mt-3.5 space-y-2 text-sm text-muted-foreground">
-                {site.contact.email && (
-                  <li className="flex items-start gap-2">
-                    <Mail className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                    <a href={`mailto:${site.contact.email}`} className="break-all hover:text-primary">
-                      {site.contact.email}
-                    </a>
-                  </li>
-                )}
-                {site.contact.phone && (
+                {contact.phone && (
                   <li className="flex items-start gap-2">
                     <Phone className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                    <a href={`tel:${site.contact.phone}`} className="hover:text-primary">
-                      {site.contact.phone}
+                    <a href={`tel:${contact.phone}`} className="hover:text-primary">
+                      {contact.phone}
                     </a>
                   </li>
                 )}
-                {site.contact.address && (
+                {contact.whatsapp && whatsappHref && (
+                  <li className="flex items-start gap-2">
+                    <MessageCircle
+                      className="mt-0.5 h-4 w-4 shrink-0 text-primary"
+                      aria-hidden="true"
+                    />
+                    <a
+                      href={whatsappHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-primary"
+                    >
+                      WhatsApp: {contact.whatsapp}
+                    </a>
+                  </li>
+                )}
+                {contact.email && (
+                  <li className="flex items-start gap-2">
+                    <Mail className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                    <a href={`mailto:${contact.email}`} className="break-all hover:text-primary">
+                      {contact.email}
+                    </a>
+                  </li>
+                )}
+                {contact.address && (
                   <li className="flex items-start gap-2">
                     <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                    <span>{site.contact.address}</span>
+                    <span>{contact.address}</span>
                   </li>
                 )}
               </ul>

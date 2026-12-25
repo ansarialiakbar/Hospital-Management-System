@@ -13,6 +13,7 @@ import {
   type AdminCreateSpecializationInput,
   type AdminDoctorStatusUpdateInput,
   type AdminUpdateClinicInput,
+  type AdminUpdateContactSettingsInput,
   type AdminUpdateIssueInput,
   type AdminUpdateServiceCatalogInput,
   type AdminUpdateSpecializationInput,
@@ -292,6 +293,21 @@ export class AdminController {
         : undefined;
     const logs = await adminService.listAuditLogs({ entityType, action, limit });
     sendSuccess(res, logs);
+  }
+
+  async getContactSettings(_req: Request, res: Response): Promise<void> {
+    const settings = await adminService.getContactSettings();
+    sendSuccess(res, settings);
+  }
+
+  async updateContactSettings(req: Request, res: Response): Promise<void> {
+    if (!req.authUser) throw new UnauthorizedError();
+    const updated = await adminService.updateContactSettings(
+      req.authUser.id,
+      req.body as AdminUpdateContactSettingsInput,
+      req.ip ?? null,
+    );
+    sendSuccess(res, updated);
   }
 }
 

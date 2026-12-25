@@ -1,11 +1,12 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import HomePage from '@/app/(public)/page';
 import ContactPage from '@/app/(public)/contact/page';
 import RefundPolicyPage from '@/app/(public)/refund-policy/page';
 import { PublicFooter } from '@/components/PublicFooter';
 import { AboutSection } from '@/components/public/AboutSection';
+import { siteService } from '@/services/site.service';
 
 vi.mock('next/link', () => ({
   default: ({
@@ -140,5 +141,35 @@ describe('About Us Section & Public Footer', () => {
       screen.getByRole('heading', { name: /cancellation & refund policy/i }),
     ).toBeInTheDocument();
     expect(screen.getByText(/24\+ hours before session start/i)).toBeInTheDocument();
+  });
+
+  it('renders admin-managed phone, whatsapp, email, and address dynamically in PublicFooter', async () => {
+    siteService.clearPublicContactCache();
+    vi.spyOn(siteService, 'getPublicContact').mockResolvedValue({
+      phone: '+91 98765 43210',
+      whatsapp: '+91 98765 11111',
+      email: 'care@hmsclinic.in',
+      address: '101 Health Plaza, Pune',
+    });
+
+    render(<PublicFooter />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: '+91 98765 43210' })).toHaveAttribute(
+        'href',
+        'tel:+91 98765 43210',
+      );
+    });
+
+    expect(screen.getByRole('link', { name: 'WhatsApp: +91 98765 11111' })).toHaveAttribute(
+      'href',
+      'https://wa.me/919876511111',
+    );
+    expect(screen.getByRole('link', { name: 'care@hmsclinic.in' })).toHaveAttribute(
+      'href',
+      'mailto:care@hmsclinic.in',
+    );
+    expect(screen.getByText('101 Health Plaza, Pune')).toBeInTheDocument();
+    vi.restoreAllMocks();
   });
 });

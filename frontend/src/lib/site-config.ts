@@ -9,9 +9,15 @@ export interface SiteConfig {
   contact: {
     email: string | null;
     phone: string | null;
+    whatsapp: string | null;
     address: string | null;
   };
   socialLinks: SocialLinkItem[];
+}
+
+export function formatWhatsappHref(whatsappNumber: string): string | null {
+  const digits = whatsappNumber.replace(/\D/g, '');
+  return digits.length >= 7 ? `https://wa.me/${digits}` : null;
 }
 
 function cleanOptionalValue(value: string | undefined): string | null {
@@ -37,6 +43,7 @@ export function getSiteConfig(): SiteConfig {
   const appName = cleanOptionalValue(process.env.NEXT_PUBLIC_APP_NAME) ?? 'HMS Health';
   const email = cleanOptionalValue(process.env.NEXT_PUBLIC_SUPPORT_EMAIL);
   const phone = cleanOptionalValue(process.env.NEXT_PUBLIC_SUPPORT_PHONE);
+  const whatsapp = cleanOptionalValue(process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP);
   const address = cleanOptionalValue(process.env.NEXT_PUBLIC_SUPPORT_ADDRESS);
 
   const socialCandidates: Array<{
@@ -66,6 +73,7 @@ export function getSiteConfig(): SiteConfig {
     contact: {
       email,
       phone,
+      whatsapp,
       address,
     },
     socialLinks,

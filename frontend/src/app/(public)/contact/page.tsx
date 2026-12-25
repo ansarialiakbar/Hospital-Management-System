@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { CalendarCheck2, Mail, MapPin, Phone, Search, ShieldCheck } from 'lucide-react';
+import { Search, ShieldCheck } from 'lucide-react';
 import { PublicFooter } from '@/components/PublicFooter';
 import { PublicHeader } from '@/components/PublicHeader';
+import { ContactSupportCard } from '@/components/public/ContactSupportCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,9 +16,6 @@ export const metadata: Metadata = {
 
 export default function ContactPage() {
   const site = getSiteConfig();
-  const hasDirectContact = Boolean(
-    site.contact.email || site.contact.phone || site.contact.address,
-  );
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -40,68 +38,7 @@ export default function ContactPage() {
         </p>
 
         <div className="mt-8 grid gap-6 md:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Platform Support</CardTitle>
-              <CardDescription>
-                {hasDirectContact
-                  ? `Official support channels configured for ${site.appName}.`
-                  : 'Sign in to your account portal to manage bookings, view receipts, or submit an issue.'}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {hasDirectContact ? (
-                <ul className="space-y-3 text-sm text-foreground">
-                  {site.contact.email && (
-                    <li className="flex items-start gap-2.5">
-                      <Mail className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                      <a
-                        href={`mailto:${site.contact.email}`}
-                        className="font-medium text-navy hover:text-primary"
-                      >
-                        {site.contact.email}
-                      </a>
-                    </li>
-                  )}
-                  {site.contact.phone && (
-                    <li className="flex items-start gap-2.5">
-                      <Phone className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                      <a
-                        href={`tel:${site.contact.phone}`}
-                        className="font-medium text-navy hover:text-primary"
-                      >
-                        {site.contact.phone}
-                      </a>
-                    </li>
-                  )}
-                  {site.contact.address && (
-                    <li className="flex items-start gap-2.5">
-                      <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                      <span>{site.contact.address}</span>
-                    </li>
-                  )}
-                </ul>
-              ) : (
-                <div className="rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
-                  Direct support email and phone details have not been configured for this
-                  deployment. Existing patients can review booking status, cancellations, or
-                  report appointment issues inside the Patient Portal.
-                </div>
-              )}
-
-              <div className="flex flex-wrap gap-3 pt-2">
-                <Button asChild size="sm">
-                  <Link href="/patient/appointments">
-                    <CalendarCheck2 className="h-4 w-4" aria-hidden="true" />
-                    <span>My Appointments</span>
-                  </Link>
-                </Button>
-                <Button asChild variant="outline" size="sm">
-                  <Link href="/login">Sign in</Link>
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+          <ContactSupportCard />
 
           <Card>
             <CardHeader>

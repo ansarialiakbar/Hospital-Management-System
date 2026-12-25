@@ -6,6 +6,7 @@ import {
   adminCreateSpecializationSchema,
   adminDoctorStatusUpdateSchema,
   adminUpdateClinicSchema,
+  adminUpdateContactSettingsSchema,
   adminUpdateIssueSchema,
   adminUpdateServiceCatalogSchema,
   adminUpdateSpecializationSchema,
@@ -168,4 +169,15 @@ adminRouter.patch(
 adminRouter.get(
   '/audit-logs',
   asyncHandler((req, res) => adminController.listAuditLogs(req, res)),
+);
+
+adminRouter.get(
+  '/settings/contact',
+  asyncHandler((req, res) => adminController.getContactSettings(req, res)),
+);
+
+adminRouter.put(
+  '/settings/contact',
+  validateBody(adminUpdateContactSettingsSchema),
+  asyncHandler((req, res) => adminController.updateContactSettings(req, res)),
 );

@@ -3,6 +3,8 @@ import { db } from '../config/db';
 import { env } from '../config/env';
 import { getRedisConnection } from '../config/redis';
 import { adminRouter } from '../modules/admin/admin.routes';
+import { adminService } from '../modules/admin/admin.service';
+import { asyncHandler } from '../utils/response';
 import { appointmentsRouter } from '../modules/appointments/appointments.routes';
 import { authRouter } from '../modules/auth/auth.routes';
 import { availabilityRouter } from '../modules/availability/availability.routes';
@@ -83,6 +85,14 @@ apiV1Router.get('/ready', async (_req, res) => {
     },
   });
 });
+
+apiV1Router.get(
+  '/public/contact',
+  asyncHandler(async (_req, res) => {
+    const settings = await adminService.getContactSettings();
+    res.json({ success: true, data: settings });
+  }),
+);
 
 apiV1Router.use('/auth', authRouter);
 apiV1Router.use('/patients', patientsRouter);

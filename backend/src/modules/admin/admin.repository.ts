@@ -20,6 +20,7 @@ import type {
   IssueStatus,
   PaginatedResponse,
   PaymentStatus,
+  PublicContactSettings,
   RefundStatus,
   RefundSummary,
   UserRole,
@@ -919,6 +920,27 @@ export class AdminRepository {
       ipAddress: row.ip_address,
       createdAt: new Date(row.created_at).toISOString(),
     }));
+  }
+
+  async getContactSettings(): Promise<PublicContactSettings> {
+    const row = await db('platform_settings')
+      .where({ key: 'contact_info' })
+      .first<{ value: unknown }>();
+
+    const raw =
+      typeof row?.value === 'string'
+        ? (JSON.parse(row.value) as Record<string, unknown>)
+        : ((row?.value as Record<string, unknown> | undefined) ?? {});
+
+    const clean = (val: unknown): string | null =>
+      typeof val === 'string' && val.trim().length > 0 ? val.trim() : null;
+
+    return {
+      phone: clean(raw.phone),
+      whatsapp: clean(raw.whatsapp),
+      email: clean(raw.email),
+      address: clean(raw.address),
+    };
   }
 }
 

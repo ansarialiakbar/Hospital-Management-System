@@ -15,6 +15,7 @@ import type {
   AdminRefundsQueryInput,
   AdminSpecializationItem,
   AdminUpdateClinicInput,
+  AdminUpdateContactSettingsInput,
   AdminUpdateIssueInput,
   AdminUpdateServiceCatalogInput,
   AdminUpdateSpecializationInput,
@@ -24,6 +25,7 @@ import type {
   DoctorApprovalDecisionInput,
   DoctorApprovalStatus,
   InitiateRefundInput,
+  PublicContactSettings,
   RefundStatus,
 } from '@hms/shared';
 import { db } from '../../config/db';
@@ -1035,6 +1037,54 @@ export class AdminService {
 
   async listAuditLogs(filters?: { entityType?: string; action?: string; limit?: number }) {
     return adminRepository.listAuditLogs(filters);
+  }
+
+  async getContactSettings(): Promise<PublicContactSettings> {
+    return adminRepository.getContactSettings();
+  }
+
+  async updateContactSettings(
+    adminUserId: string,
+    input: AdminUpdateContactSettingsInput,
+    ipAddress: string | null,
+  ): Promise<PublicContactSettings> {
+    const nextValue: PublicContactSettings = {
+      phone: input.phone ?? null,
+      whatsapp: input.whatsapp ?? null,
+      email: input.email ?? null,
+      address: input.address ?? null,
+    };
+
+    await db.transaction(async (trx) => {
+      await trx('platform_settings')
+        .insert({
+          key: 'contact_info',
+          value: JSON.stringify(nextValue),
+          updated_by: adminUserId,
+        })
+        .onConflict('key')
+        .merge({
+          value: JSON.stringify(nextValue),
+          updated_by: adminUserId,
+          updated_at: trx.fn.now(),
+        });
+
+      await recordAuditLogInTrx(trx, {
+        actorUserId: adminUserId,
+        action: 'ADMIN_CONTACT_SETTINGS_UPDATED',
+        entityType: 'platform_settings',
+        entityId: null,
+        ipAddress,
+        metadata: {
+          hasPhone: Boolean(nextValue.phone),
+          hasWhatsapp: Boolean(nextValue.whatsapp),
+          hasEmail: Boolean(nextValue.email),
+          hasAddress: Boolean(nextValue.address),
+        },
+      });
+    });
+
+    return nextValue;
   }
 }
 

@@ -111,6 +111,45 @@ export const createReportedIssueSchema = z.object({
   description: z.string().trim().min(10, 'Please describe the issue in detail').max(3000),
 });
 
+const optionalContactPhoneSchema = z
+  .string()
+  .trim()
+  .max(25, 'Phone number must be 25 characters or fewer')
+  .refine(
+    (val) => val === '' || /^\+?[0-9()\-\s]{7,25}$/.test(val),
+    'Enter a valid phone number (7–25 digits, spaces, +, -, or parentheses)',
+  )
+  .nullable()
+  .optional()
+  .transform((val) => (val === '' || val === undefined ? null : val));
+
+const optionalContactEmailSchema = z
+  .string()
+  .trim()
+  .max(180, 'Email must be 180 characters or fewer')
+  .refine(
+    (val) => val === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val),
+    'Enter a valid support email address',
+  )
+  .nullable()
+  .optional()
+  .transform((val) => (val === '' || val === undefined ? null : val));
+
+const optionalContactAddressSchema = z
+  .string()
+  .trim()
+  .max(300, 'Address must be 300 characters or fewer')
+  .nullable()
+  .optional()
+  .transform((val) => (val === '' || val === undefined ? null : val));
+
+export const adminUpdateContactSettingsSchema = z.object({
+  phone: optionalContactPhoneSchema,
+  whatsapp: optionalContactPhoneSchema,
+  email: optionalContactEmailSchema,
+  address: optionalContactAddressSchema,
+});
+
 export type AdminListQueryInput = z.infer<typeof adminListQuerySchema>;
 export type AdminUserStatusUpdateInput = z.infer<typeof adminUserStatusUpdateSchema>;
 export type AdminDoctorStatusUpdateInput = z.infer<typeof adminDoctorStatusUpdateSchema>;
@@ -127,3 +166,4 @@ export type AdminRefundsQueryInput = z.infer<typeof adminRefundsQuerySchema>;
 export type AdminIssuesQueryInput = z.infer<typeof adminIssuesQuerySchema>;
 export type AdminUpdateIssueInput = z.infer<typeof adminUpdateIssueSchema>;
 export type CreateReportedIssueInput = z.infer<typeof createReportedIssueSchema>;
+export type AdminUpdateContactSettingsInput = z.infer<typeof adminUpdateContactSettingsSchema>;

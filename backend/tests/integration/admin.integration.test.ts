@@ -305,5 +305,23 @@ describe('Admin Dashboard & RBAC Governance Integration (PostgreSQL)', () => {
     expect(actions).toContain('ISSUE_RESOLVED');
     expect(actions).toContain('ADMIN_APPOINTMENT_CANCELLED');
     expect(actions).toContain('PATIENT_DEACTIVATED');
+
+    // Admin updates dynamic public contact settings and verifies public GET endpoint
+    const updateContactRes = await adminAgent.put('/api/v1/admin/settings/contact').send({
+      phone: '+91 98765 43210',
+      whatsapp: '+91 98765 11111',
+      email: `support-${suffix}@hms.test`,
+      address: '22 Clinic Avenue',
+    });
+    expect(updateContactRes.status).toBe(200);
+
+    const publicContactRes = await request(app).get('/api/v1/public/contact');
+    expect(publicContactRes.status).toBe(200);
+    expect(publicContactRes.body.data).toEqual({
+      phone: '+91 98765 43210',
+      whatsapp: '+91 98765 11111',
+      email: `support-${suffix}@hms.test`,
+      address: '22 Clinic Avenue',
+    });
   });
 });

@@ -92,7 +92,9 @@ describe('Notifications Inbox Client UI', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Mark read' }));
 
-    await waitFor(() => expect(markAsReadMock).toHaveBeenCalledWith('n1'));
-    expect(screen.queryByText('New')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(markAsReadMock).toHaveBeenCalledWith('n1');
+      expect(screen.queryByText('New')).not.toBeInTheDocument();
+    });
   });
 });

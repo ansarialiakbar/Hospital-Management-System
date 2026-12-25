@@ -6,6 +6,7 @@ import {
   Building2,
   CreditCard,
   LayoutDashboard,
+  Phone,
   ShieldAlert,
   Users,
 } from 'lucide-react';
@@ -13,6 +14,7 @@ import type { AdminDashboardOverview } from '@hms/shared';
 import { AuthGuard } from '@/components/AuthGuard';
 import { PortalShell } from '@/components/PortalShell';
 import { AdminCatalogTab } from '@/components/admin/AdminCatalogTab';
+import { AdminContactSettingsTab } from '@/components/admin/AdminContactSettingsTab';
 import { AdminGovernanceTab } from '@/components/admin/AdminGovernanceTab';
 import { AdminOperationsTab } from '@/components/admin/AdminOperationsTab';
 import { AdminOverviewTab } from '@/components/admin/AdminOverviewTab';
@@ -26,7 +28,7 @@ import { ApiClientError } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { adminService } from '@/services/admin.service';
 
-type AdminTab = 'overview' | 'people' | 'catalog' | 'operations' | 'governance';
+type AdminTab = 'overview' | 'people' | 'catalog' | 'operations' | 'governance' | 'contact';
 
 const ADMIN_TABS: Array<{
   id: AdminTab;
@@ -38,6 +40,7 @@ const ADMIN_TABS: Array<{
   { id: 'catalog', label: 'Clinics & Catalog', icon: Building2 },
   { id: 'operations', label: 'Appointments & Refunds', icon: CreditCard },
   { id: 'governance', label: 'Issues & Activity Logs', icon: ShieldAlert },
+  { id: 'contact', label: 'Contact & Footer', icon: Phone },
 ];
 
 export default function AdminPortalPage() {
@@ -170,6 +173,7 @@ export default function AdminPortalPage() {
             {activeTab === 'governance' && (
               <AdminGovernanceTab onMutated={() => void loadOverview()} />
             )}
+            {activeTab === 'contact' && <AdminContactSettingsTab />}
           </div>
         </div>
       </PortalShell>

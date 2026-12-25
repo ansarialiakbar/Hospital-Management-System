@@ -16,6 +16,7 @@ import type {
   AdminRefundItem,
   AdminSpecializationItem,
   AdminUpdateClinicInput,
+  AdminUpdateContactSettingsInput,
   AdminUpdateIssueInput,
   AdminUpdateServiceCatalogInput,
   AdminUpdateSpecializationInput,
@@ -30,6 +31,7 @@ import type {
   IssueStatus,
   PaginatedResponse,
   PaymentStatus,
+  PublicContactSettings,
   RefundStatus,
   RefundSummary,
 } from '@hms/shared';
@@ -218,6 +220,17 @@ export const adminService = {
   submitIssue(input: CreateReportedIssueInput) {
     return apiFetch<AdminIssueItem>('/issues', {
       method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  getContactSettings() {
+    return apiFetch<PublicContactSettings>('/admin/settings/contact');
+  },
+
+  updateContactSettings(input: AdminUpdateContactSettingsInput) {
+    return apiFetch<PublicContactSettings>('/admin/settings/contact', {
+      method: 'PUT',
       body: JSON.stringify(input),
     });
   },
