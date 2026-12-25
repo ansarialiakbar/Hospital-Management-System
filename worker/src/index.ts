@@ -1,4 +1,9 @@
+import dns from 'node:dns';
+import net from 'node:net';
 import { Worker } from 'bullmq';
+
+dns.setDefaultResultOrder('ipv4first');
+net.setDefaultAutoSelectFamily?.(false);
 import { QUEUE_NAMES } from '@hms/shared';
 import { createWorkerRedisConnection, workerDb, workerLogger } from './config';
 import {

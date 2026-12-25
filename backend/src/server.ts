@@ -1,4 +1,9 @@
+import dns from 'node:dns';
+import net from 'node:net';
 import { closeDb } from './config/db';
+
+dns.setDefaultResultOrder('ipv4first');
+net.setDefaultAutoSelectFamily?.(false);
 import { env } from './config/env';
 import { logger } from './config/logger';
 import { closeRedis } from './config/redis';

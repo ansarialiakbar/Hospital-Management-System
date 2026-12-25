@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import dns from 'node:dns';
+import net from 'node:net';
 import { ALLOWED_TESTIMONIAL_VIDEO_FORMATS } from '@hms/shared';
 import { getCloudinaryConfig } from '../../config/env';
 import { AppError, BadRequestError } from '../../utils/errors';
@@ -85,6 +87,23 @@ export function buildPosterThumbnailUrl(
   return `https://res.cloudinary.com/${encodeURIComponent(cloudName)}/video/upload/so_auto,f_jpg,q_auto,w_800/${versionSegment}${cleanId}.jpg`;
 }
 
+async function fetchCloudinary(url: string, init: RequestInit): Promise<globalThis.Response> {
+  // Node 20's default Happy Eyeballs (250ms per address) times out against dual-stack endpoints in Docker on Windows.
+  dns.setDefaultResultOrder('ipv4first');
+  net.setDefaultAutoSelectFamily?.(false);
+
+  try {
+    return await fetch(url, init);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Unable to reach Cloudinary API';
+    throw new AppError(
+      502,
+      'MEDIA_PROVIDER_UNREACHABLE',
+      `Could not verify media with Cloudinary (${message}). Please retry in a moment.`,
+    );
+  }
+}
+
 export class CloudinaryClient {
   createSignedVideoUpload(publicId: string, timestamp = Math.floor(Date.now() / 1000)): SignedUploadParams {
     const cfg = assertConfigured();
@@ -137,7 +156,7 @@ export class CloudinaryClient {
       .join('/');
 
     const basicAuth = Buffer.from(`${cfg.apiKey}:${cfg.apiSecret}`).toString('base64');
-    const response = await fetch(
+    const response = await fetchCloudinary(
       `https://api.cloudinary.com/v1_1/${encodeURIComponent(cfg.cloudName)}/resources/video/upload/${encodedPublicId}`,
       {
         method: 'GET',
@@ -226,7 +245,7 @@ export class CloudinaryClient {
       invalidate: 'true',
     });
 
-    const response = await fetch(
+    const response = await fetchCloudinary(
       `https://api.cloudinary.com/v1_1/${encodeURIComponent(cfg.cloudName)}/video/destroy`,
       {
         method: 'POST',
