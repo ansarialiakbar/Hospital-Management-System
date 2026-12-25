@@ -9,17 +9,23 @@ import {
   Stethoscope,
   UserCheck,
 } from 'lucide-react';
+import { PublicFooter } from '@/components/PublicFooter';
 import { PublicHeader } from '@/components/PublicHeader';
+import { AboutSection } from '@/components/public/AboutSection';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 export default function HomePage() {
   return (
-    <div className="min-h-screen bg-background">
+    <div className="flex min-h-screen flex-col bg-background">
       <PublicHeader />
 
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-12 outline-none sm:px-6 sm:py-16">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-6xl flex-1 px-4 py-12 outline-none sm:px-6 sm:py-16"
+      >
         <section className="grid gap-10 lg:grid-cols-12 lg:items-center">
           <div className="lg:col-span-7">
             <Badge variant="teal" className="px-3 py-1 text-xs font-semibold">
@@ -161,7 +167,44 @@ export default function HomePage() {
             </CardContent>
           </Card>
         </section>
+
+        <AboutSection />
+
+        <section
+          aria-labelledby="final-cta-heading"
+          className="mt-16 rounded-2xl border border-navy/15 bg-navy px-6 py-10 text-navy-foreground shadow-elevated sm:px-10 sm:py-12"
+        >
+          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+            <div className="max-w-2xl">
+              <h2 id="final-cta-heading" className="text-2xl font-bold tracking-tight sm:text-3xl">
+                Ready to schedule your next clinic consultation?
+              </h2>
+              <p className="mt-2.5 text-sm leading-relaxed text-slate-300 sm:text-base">
+                Browse admin-verified specialists by availability and clinic location, or register
+                your medical practice to accept structured token bookings.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <Button asChild size="lg">
+                <Link href="/doctors">
+                  <Search className="h-4 w-4" aria-hidden="true" />
+                  <span>Find a Doctor</span>
+                </Link>
+              </Button>
+              <Button
+                asChild
+                variant="outline"
+                size="lg"
+                className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white"
+              >
+                <Link href="/register?role=doctor">Join as a Doctor</Link>
+              </Button>
+            </div>
+          </div>
+        </section>
       </main>
+
+      <PublicFooter />
     </div>
   );
 }

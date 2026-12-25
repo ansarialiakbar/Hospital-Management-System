@@ -61,6 +61,9 @@ export function PublicHeader({
                   </Link>
                 </Button>
                 <Button asChild variant="outline" className="justify-start" onClick={() => setMobileOpen(false)}>
+                  <Link href="/#about">About Us</Link>
+                </Button>
+                <Button asChild variant="outline" className="justify-start" onClick={() => setMobileOpen(false)}>
                   <Link href="/login">Sign in</Link>
                 </Button>
                 <Button asChild className="justify-start" onClick={() => setMobileOpen(false)}>
@@ -91,6 +94,9 @@ export function PublicHeader({
               <Link href="/doctors">Find Doctors</Link>
             </Button>
           )}
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/#about">About Us</Link>
+          </Button>
           <Button asChild variant="outline" size="sm">
             <Link href="/login">Sign in</Link>
           </Button>

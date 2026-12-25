@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Calendar, CheckCircle2, Clock, Stethoscope } from 'lucide-react';
 import type { PublicDoctorDetail, PublicDoctorSession } from '@hms/shared';
+import { PublicFooter } from '@/components/PublicFooter';
 import { PublicHeader } from '@/components/PublicHeader';
 import { useToast } from '@/components/ToastProvider';
 import { DoctorPublicProfileView } from '@/components/doctor/DoctorPublicProfileView';
@@ -169,10 +170,14 @@ export function PublicDoctorProfileClient({
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="flex min-h-screen flex-col bg-background">
       <PublicHeader showBackToDirectory />
 
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-5xl px-4 py-8 outline-none sm:px-6 sm:py-10">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 outline-none sm:px-6 sm:py-10"
+      >
         {isLoading ? (
           <div className="space-y-4">
             <Skeleton className="h-56 w-full rounded-xl" />
@@ -433,6 +438,8 @@ export function PublicDoctorProfileClient({
           </div>
         )}
       </main>
+
+      <PublicFooter />
     </div>
   );
 }

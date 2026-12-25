@@ -8,6 +8,7 @@ import type {
   PublicDoctorSummary,
   SpecializationItem,
 } from '@hms/shared';
+import { PublicFooter } from '@/components/PublicFooter';
 import { PublicHeader } from '@/components/PublicHeader';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -122,10 +123,14 @@ export default function PublicDoctorsDirectoryPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="flex min-h-screen flex-col bg-background">
       <PublicHeader />
 
-      <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-8 outline-none sm:px-6 sm:py-10">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 outline-none sm:px-6 sm:py-10"
+      >
         <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <h1 className="text-3xl font-bold text-navy">Find Verified Doctors</h1>
@@ -406,6 +411,8 @@ export default function PublicDoctorsDirectoryPage() {
           </div>
         )}
       </main>
+
+      <PublicFooter />
     </div>
   );
 }

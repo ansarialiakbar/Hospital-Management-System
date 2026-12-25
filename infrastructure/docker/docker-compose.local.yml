@@ -96,9 +96,9 @@ services:
       DATABASE_URL: postgresql://hms_user:hms_dev_password@postgres:5432/hms_dev
       DATABASE_SSL: "false"
       REDIS_URL: redis://redis:6379
-      SMTP_HOST: mailpit
-      SMTP_PORT: "1025"
-      SMTP_SECURE: "false"
+      # SMTP_HOST: mailpit
+      # SMTP_PORT: "1025"
+      # SMTP_SECURE: "false"
     depends_on:
       migrate:
         condition: service_completed_successfully
