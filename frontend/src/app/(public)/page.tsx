@@ -12,6 +12,7 @@ import {
 import { PublicFooter } from '@/components/PublicFooter';
 import { PublicHeader } from '@/components/PublicHeader';
 import { AboutSection } from '@/components/public/AboutSection';
+import { TestimonialsSection } from '@/components/public/TestimonialsSection';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -169,6 +170,8 @@ export default function HomePage() {
         </section>
 
         <AboutSection />
+
+        <TestimonialsSection />
 
         <section
           aria-labelledby="final-cta-heading"
