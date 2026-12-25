@@ -17,6 +17,7 @@ import {
 import { authenticate, requireRole } from '../../middlewares/auth';
 import { validateBody } from '../../middlewares/validate';
 import { asyncHandler } from '../../utils/response';
+import { adminTestimonialsRouter } from '../testimonials/testimonials.routes';
 import { adminController } from './admin.controller';
 
 export const adminRouter = Router();
@@ -170,6 +171,8 @@ adminRouter.get(
   '/audit-logs',
   asyncHandler((req, res) => adminController.listAuditLogs(req, res)),
 );
+
+adminRouter.use('/testimonials', adminTestimonialsRouter);
 
 adminRouter.get(
   '/settings/contact',

@@ -4,6 +4,7 @@ import { env } from '../config/env';
 import { getRedisConnection } from '../config/redis';
 import { adminRouter } from '../modules/admin/admin.routes';
 import { adminService } from '../modules/admin/admin.service';
+import { publicTestimonialsRouter } from '../modules/testimonials/testimonials.routes';
 import { asyncHandler } from '../utils/response';
 import { appointmentsRouter } from '../modules/appointments/appointments.routes';
 import { authRouter } from '../modules/auth/auth.routes';
@@ -94,6 +95,7 @@ apiV1Router.get(
   }),
 );
 
+apiV1Router.use('/public/testimonials', publicTestimonialsRouter);
 apiV1Router.use('/auth', authRouter);
 apiV1Router.use('/patients', patientsRouter);
 apiV1Router.use('/doctor', doctorRouter);

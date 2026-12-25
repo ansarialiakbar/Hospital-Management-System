@@ -50,6 +50,8 @@ const baseOptions: pino.LoggerOptions = {
       '*.resetToken',
       '*.tokenHash',
       '*.keySecret',
+      '*.apiSecret',
+      '*.cloudinaryApiSecret',
       '*.webhookSecret',
       '*.secret',
       '*.razorpaySignature',

@@ -54,6 +54,11 @@ const envSchema = z.object({
   RAZORPAY_LIVE_WEBHOOK_SECRET: z.string().optional(),
   SMS_PROVIDER: z.enum(['none', 'log', 'twilio', 'webhook']).default('log'),
   WHATSAPP_PROVIDER: z.enum(['none', 'meta', 'twilio']).default('none'),
+  CLOUDINARY_CLOUD_NAME: z.string().optional(),
+  CLOUDINARY_API_KEY: z.string().optional(),
+  CLOUDINARY_API_SECRET: z.string().optional(),
+  CLOUDINARY_TESTIMONIALS_FOLDER: z.string().trim().default('hms/testimonials'),
+  TESTIMONIALS_MAX_VIDEO_MB: z.coerce.number().int().min(5).max(500).default(20),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -189,5 +194,28 @@ export function getRazorpayCredentials(): RazorpayCredentials {
     keyId,
     keySecret,
     webhookSecret,
+  };
+}
+
+export interface CloudinaryConfig {
+  cloudName: string;
+  apiKey: string;
+  apiSecret: string;
+  testimonialsFolder: string;
+  maxVideoBytes: number;
+}
+
+export function getCloudinaryConfig(): CloudinaryConfig {
+  const cloudName = env.CLOUDINARY_CLOUD_NAME?.trim() ?? '';
+  const apiKey = env.CLOUDINARY_API_KEY?.trim() ?? '';
+  const apiSecret = env.CLOUDINARY_API_SECRET?.trim() ?? '';
+  const folder = env.CLOUDINARY_TESTIMONIALS_FOLDER.replace(/^\/+|\/+$/g, '') || 'hms/testimonials';
+
+  return {
+    cloudName,
+    apiKey,
+    apiSecret,
+    testimonialsFolder: folder,
+    maxVideoBytes: env.TESTIMONIALS_MAX_VIDEO_MB * 1024 * 1024,
   };
 }

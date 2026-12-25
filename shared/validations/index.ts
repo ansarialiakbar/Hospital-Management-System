@@ -6,3 +6,4 @@ export * from './booking';
 export * from './payment';
 export * from './queue';
 export * from './admin';
+export * from './testimonials';
