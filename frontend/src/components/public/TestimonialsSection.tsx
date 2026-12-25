@@ -1,11 +1,10 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
-import { Film, Play, Quote, Star, Stethoscope } from 'lucide-react';
-import type { PublicTestimonialItem, TestimonialType } from '@hms/shared';
+import React, { useEffect, useRef, useState } from 'react';
+import { Film, Play, Quote, Stethoscope } from 'lucide-react';
+import type { PublicTestimonialItem } from '@hms/shared';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -19,57 +18,90 @@ interface TestimonialsSectionProps {
   initialItems?: PublicTestimonialItem[];
 }
 
+const MAX_VISIBLE_STACK_CARDS = 4;
+const ANIMATION_DURATION_MS = 450;
+
 function getInitials(name: string): string {
   const parts = name.split(/\s+/).filter(Boolean).slice(0, 2);
   const chars = parts.map((p) => p[0]?.toUpperCase() ?? '').join('');
   return chars || 'PT';
 }
 
-function formatDuration(seconds: number | null): string | null {
-  if (!seconds || !Number.isFinite(seconds) || seconds <= 0) return null;
-  const rounded = Math.round(seconds);
-  const mins = Math.floor(rounded / 60);
-  const secs = rounded % 60;
-  return `${mins}:${String(secs).padStart(2, '0')}`;
-}
+function PatientAvatar({
+  name,
+  avatarUrl,
+  sizeClass = 'h-12 w-12',
+  textClass = 'text-sm',
+}: {
+  name: string;
+  avatarUrl: string | null;
+  sizeClass?: string;
+  textClass?: string;
+}) {
+  if (avatarUrl) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={avatarUrl}
+        alt={name}
+        loading="lazy"
+        className={`${sizeClass} shrink-0 rounded-full border-2 border-primary/25 object-cover shadow-sm`}
+      />
+    );
+  }
 
-function PatientAuthorRow({ item }: { item: PublicTestimonialItem }) {
   return (
-    <div className="flex items-center gap-3 border-t border-border/80 pt-3.5">
-      {item.patientAvatarUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={item.patientAvatarUrl}
-          alt={item.patientDisplayName}
-          loading="lazy"
-          className="h-10 w-10 shrink-0 rounded-full border border-border object-cover"
-        />
-      ) : (
-        <div
-          aria-hidden="true"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-primary"
-        >
-          {getInitials(item.patientDisplayName)}
-        </div>
-      )}
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-semibold text-navy">{item.patientDisplayName}</div>
-        {item.doctorName && (
-          <div className="mt-0.5 flex items-center gap-1 truncate text-xs text-muted-foreground">
-            <Stethoscope className="h-3 w-3 shrink-0 text-primary" aria-hidden="true" />
-            <span className="truncate">{item.doctorName}</span>
-          </div>
-        )}
-      </div>
+    <div
+      aria-hidden="true"
+      className={`${sizeClass} ${textClass} flex shrink-0 items-center justify-center rounded-full border-2 border-primary/25 bg-accent font-bold text-primary`}
+    >
+      {getInitials(name)}
     </div>
   );
 }
 
 export function TestimonialsSection({ initialItems }: TestimonialsSectionProps) {
-  const [items, setItems] = useState<PublicTestimonialItem[]>(initialItems ?? []);
+  const [queue, setQueue] = useState<PublicTestimonialItem[]>(initialItems ?? []);
   const [loaded, setLoaded] = useState<boolean>(Boolean(initialItems));
-  const [typeFilter, setTypeFilter] = useState<'ALL' | TestimonialType>('ALL');
+  const [isAnimating, setIsAnimating] = useState(false);
+  const [isEnteringFeatured, setIsEnteringFeatured] = useState(false);
+  const [hoveredStackId, setHoveredStackId] = useState<string | null>(null);
   const [activeVideoItem, setActiveVideoItem] = useState<PublicTestimonialItem | null>(null);
+  const [viewportMode, setViewportMode] = useState<'mobile' | 'tablet' | 'desktop'>('desktop');
+  const [reducedMotion, setReducedMotion] = useState(false);
+
+  const animTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const tabletQuery = window.matchMedia('(max-width: 1023px)');
+    const mobileQuery = window.matchMedia('(max-width: 639px)');
+
+    const syncMedia = () => {
+      setReducedMotion(motionQuery.matches);
+      if (mobileQuery.matches) {
+        setViewportMode('mobile');
+      } else if (tabletQuery.matches) {
+        setViewportMode('tablet');
+      } else {
+        setViewportMode('desktop');
+      }
+    };
+
+    syncMedia();
+    motionQuery.addEventListener?.('change', syncMedia);
+    tabletQuery.addEventListener?.('change', syncMedia);
+    mobileQuery.addEventListener?.('change', syncMedia);
+
+    return () => {
+      motionQuery.removeEventListener?.('change', syncMedia);
+      tabletQuery.removeEventListener?.('change', syncMedia);
+      mobileQuery.removeEventListener?.('change', syncMedia);
+    };
+  }, []);
 
   useEffect(() => {
     if (initialItems) return;
@@ -78,11 +110,11 @@ export function TestimonialsSection({ initialItems }: TestimonialsSectionProps) 
       .listPublic({ limit: 12 })
       .then((data) => {
         if (!active) return;
-        setItems(Array.isArray(data) ? data : []);
+        setQueue(Array.isArray(data) ? data : []);
       })
       .catch(() => {
         if (!active) return;
-        setItems([]);
+        setQueue([]);
       })
       .finally(() => {
         if (active) setLoaded(true);
@@ -92,175 +124,292 @@ export function TestimonialsSection({ initialItems }: TestimonialsSectionProps) 
     };
   }, [initialItems]);
 
-  const counts = useMemo(() => {
-    const video = items.filter((t) => t.type === 'VIDEO').length;
-    const text = items.filter((t) => t.type === 'TEXT').length;
-    return { all: items.length, video, text };
-  }, [items]);
+  useEffect(() => {
+    return () => {
+      if (animTimerRef.current) clearTimeout(animTimerRef.current);
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
 
-  const orderedItems = useMemo(() => {
-    const filtered =
-      typeFilter === 'ALL' ? items : items.filter((item) => item.type === typeFilter);
-    return [...filtered].sort((a, b) => {
-      if (a.isFeatured !== b.isFeatured) return a.isFeatured ? -1 : 1;
-      return a.displayOrder - b.displayOrder;
-    });
-  }, [items, typeFilter]);
+  const handleSelectStackedCard = (selectedId: string) => {
+    if (isAnimating || queue.length <= 1) return;
 
-  if (!loaded || items.length === 0) {
+    const currentFeatured = queue[0];
+    const rest = queue.slice(1);
+    const clicked = rest.find((item) => item.id === selectedId);
+    if (!clicked || !currentFeatured) return;
+
+    const remaining = rest.filter((item) => item.id !== selectedId);
+    const nextQueue = [clicked, ...remaining, currentFeatured];
+
+    if (reducedMotion) {
+      setQueue(nextQueue);
+      return;
+    }
+
+    setIsAnimating(true);
+    setIsEnteringFeatured(true);
+    setQueue(nextQueue);
+
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    if (typeof requestAnimationFrame === 'function') {
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = requestAnimationFrame(() => {
+          setIsEnteringFeatured(false);
+        });
+      });
+    } else {
+      setIsEnteringFeatured(false);
+    }
+
+    if (animTimerRef.current) clearTimeout(animTimerRef.current);
+    animTimerRef.current = setTimeout(() => {
+      setIsAnimating(false);
+    }, ANIMATION_DURATION_MS);
+  };
+
+  const featured = queue[0];
+  if (!loaded || !featured) {
     return null;
   }
 
-  const showTypeTabs = counts.video > 0 && counts.text > 0;
+  const stackedQueue = queue.slice(1);
+  const visibleStack = stackedQueue.slice(0, MAX_VISIBLE_STACK_CARDS);
+  const hasStack = visibleStack.length > 0;
+  const isFeaturedVideo = featured.type === 'VIDEO' && Boolean(featured.videoSecureUrl);
+
+  const offsetStepPx = viewportMode === 'mobile' ? 44 : viewportMode === 'tablet' ? 56 : 70;
+  const tiltStepDeg = viewportMode === 'mobile' ? -4 : viewportMode === 'tablet' ? -6 : -8;
 
   return (
     <section
       id="testimonials"
       aria-labelledby="testimonials-heading"
-      className="mt-20 scroll-mt-24 border-t border-border/80 pt-16"
+      className="mt-20 scroll-mt-24 overflow-x-clip border-t border-border/80 pt-16"
     >
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div className="max-w-2xl">
-          <Badge variant="teal" className="px-3 py-1 text-xs font-semibold">
-            Patient Stories
-          </Badge>
-          <h2
-            id="testimonials-heading"
-            className="mt-3 text-2xl font-bold tracking-tight text-navy sm:text-3xl"
-          >
-            Trusted experiences shared by real patients
-          </h2>
-          <p className="mt-2 text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Verified stories and consultation journeys published with explicit patient consent.
-          </p>
-        </div>
-
-        {showTypeTabs && (
-          <div
-            role="group"
-            aria-label="Filter patient testimonials"
-            className="inline-flex w-fit items-center gap-1 rounded-lg border border-border bg-card p-1"
-          >
-            <Button
-              type="button"
-              size="sm"
-              variant={typeFilter === 'ALL' ? 'default' : 'ghost'}
-              onClick={() => setTypeFilter('ALL')}
-            >
-              All ({counts.all})
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={typeFilter === 'VIDEO' ? 'default' : 'ghost'}
-              onClick={() => setTypeFilter('VIDEO')}
-            >
-              Video ({counts.video})
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={typeFilter === 'TEXT' ? 'default' : 'ghost'}
-              onClick={() => setTypeFilter('TEXT')}
-            >
-              Written ({counts.text})
-            </Button>
-          </div>
-        )}
+      <div className="max-w-2xl">
+        <Badge variant="teal" className="px-3 py-1 text-xs font-semibold">
+          Patient Stories
+        </Badge>
+        <h2
+          id="testimonials-heading"
+          className="mt-4 text-2xl font-bold tracking-tight text-navy sm:text-3xl"
+        >
+          Trusted experiences shared by real patients
+        </h2>
+        <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground sm:text-base">
+          Verified stories and consultation journeys published with explicit patient consent.
+        </p>
       </div>
 
-      <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {orderedItems.map((item) => {
-          const durationLabel = formatDuration(item.videoDuration);
-          const isVideo = item.type === 'VIDEO' && Boolean(item.videoSecureUrl);
+      <div
+        className={
+          hasStack
+            ? 'mt-8 grid items-center gap-8 lg:grid-cols-12 lg:gap-10'
+            : 'mt-8'
+        }
+      >
+        {/* Left column: Featured testimonial card (fixed height across quotes & media) */}
+        <div className={hasStack ? 'lg:col-span-7' : 'mx-auto max-w-3xl'}>
+          <article
+            data-testid="featured-testimonial-card"
+            data-testimonial-id={featured.id}
+            className="relative flex h-[390px] flex-col justify-between overflow-hidden rounded-2xl border border-border/90 bg-card p-6 shadow-elevated sm:h-[400px] sm:p-7"
+            style={{
+              transition: reducedMotion
+                ? 'none'
+                : 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1), opacity 450ms ease',
+              transform: isEnteringFeatured
+                ? 'translateX(28px) scale(0.98)'
+                : 'translateX(0) scale(1)',
+              opacity: isEnteringFeatured ? 0.45 : 1,
+            }}
+          >
+            <div aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-primary" />
 
-          return (
-            <Card
-              key={item.id}
-              className={`flex flex-col overflow-hidden transition-colors ${
-                item.isFeatured
-                  ? 'border-primary/45 shadow-elevated ring-1 ring-primary/15'
-                  : 'border-border/80 shadow-card hover:border-primary/35'
-              }`}
-            >
-              {isVideo ? (
-                <div className="relative aspect-video w-full overflow-hidden bg-slate-950">
-                  {item.videoThumbnailUrl ? (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-primary">
+                    {isFeaturedVideo ? (
+                      <Film className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Quote className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </span>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-primary">
+                    Featured Story
+                  </span>
+                </div>
+
+                {isFeaturedVideo && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setActiveVideoItem(featured)}
+                    aria-label={`Play video testimonial from ${featured.patientDisplayName}`}
+                  >
+                    <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                    <span>Watch Video</span>
+                  </Button>
+                )}
+              </div>
+
+              {isFeaturedVideo && (
+                <div className="relative mt-4 h-36 w-full shrink-0 overflow-hidden rounded-xl border border-border bg-navy">
+                  {featured.videoThumbnailUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img
-                      src={item.videoThumbnailUrl}
-                      alt={`${item.title} video thumbnail`}
+                      src={featured.videoThumbnailUrl}
+                      alt={`${featured.title} video thumbnail`}
                       loading="lazy"
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-navy/90 text-slate-300">
-                      <Film className="h-10 w-10" aria-hidden="true" />
+                    <div className="flex h-full w-full items-center justify-center text-slate-300">
+                      <Film className="h-8 w-8" aria-hidden="true" />
                     </div>
                   )}
-
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/20 to-transparent"
-                  />
-
-                  <div className="absolute left-3 top-3 flex items-center gap-1.5">
-                    {item.isFeatured && (
-                      <Badge variant="teal" className="gap-1 shadow-sm">
-                        <Star className="h-3 w-3" aria-hidden="true" />
-                        <span>Featured</span>
-                      </Badge>
-                    )}
-                    {durationLabel && (
-                      <span className="rounded bg-slate-950/80 px-2 py-0.5 text-[11px] font-medium text-white">
-                        {durationLabel}
-                      </span>
-                    )}
-                  </div>
-
                   <button
                     type="button"
-                    aria-label={`Play video testimonial from ${item.patientDisplayName}`}
-                    onClick={() => setActiveVideoItem(item)}
-                    className="group absolute inset-0 flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                    onClick={() => setActiveVideoItem(featured)}
+                    aria-label={`Open video player for ${featured.patientDisplayName}`}
+                    className="group absolute inset-0 flex cursor-pointer items-center justify-center bg-navy/30 transition-colors hover:bg-navy/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
-                    <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/95 text-navy shadow-lg transition-transform group-hover:scale-105">
-                      <Play className="ml-0.5 h-6 w-6 fill-current" aria-hidden="true" />
+                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform group-hover:scale-105">
+                      <Play className="ml-0.5 h-5 w-5 fill-current" aria-hidden="true" />
                     </span>
                   </button>
                 </div>
-              ) : null}
+              )}
 
-              <CardContent className="flex flex-1 flex-col justify-between p-5">
-                <div className="space-y-3">
-                  {!isVideo && (
-                    <div className="flex items-center justify-between gap-2">
-                      <Quote className="h-5 w-5 text-primary/70" aria-hidden="true" />
-                      {item.isFeatured && (
-                        <Badge variant="teal" className="gap-1">
-                          <Star className="h-3 w-3" aria-hidden="true" />
-                          <span>Featured</span>
-                        </Badge>
+              <h3 className="mt-4 line-clamp-2 shrink-0 text-lg font-bold leading-snug text-navy sm:text-xl">
+                {featured.title}
+              </h3>
+
+              {featured.content && (
+                <div className="mt-2.5 min-h-0 flex-1 overflow-y-auto pr-1">
+                  <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
+                    {featured.content}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 flex shrink-0 items-center gap-3.5 border-t border-border/80 pt-4">
+              <PatientAvatar
+                name={featured.patientDisplayName}
+                avatarUrl={featured.patientAvatarUrl}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-bold text-navy">
+                  {featured.patientDisplayName}
+                </div>
+                <div className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+                  <Stethoscope
+                    className="h-3.5 w-3.5 shrink-0 text-primary"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">
+                    {featured.doctorName ?? 'Verified Patient'}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        {/* Right column (or below on mobile/tablet): Horizontal overlapping 3D card stack */}
+        {hasStack && (
+          <div className="lg:col-span-5">
+            <div
+              className="relative mx-auto h-[240px] w-full max-w-[330px] overflow-hidden sm:h-[270px] sm:max-w-[395px] lg:h-[330px] lg:max-w-none"
+              style={{ perspective: '1100px' }}
+            >
+              <div
+                role="region"
+                aria-label="Queued patient testimonials"
+                aria-busy={isAnimating}
+                className="relative h-full w-full"
+              >
+                {visibleStack.map((item, stackIndex) => {
+                  const isFront = stackIndex === 0;
+                  const isHovered = hoveredStackId === item.id;
+                  const translateX = stackIndex * offsetStepPx;
+                  const translateY = isHovered ? -10 : stackIndex * 4;
+                  const scale = 1 - stackIndex * 0.03;
+                  const zIndex = MAX_VISIBLE_STACK_CARDS - stackIndex;
+
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelectStackedCard(item.id)}
+                      onMouseEnter={() => setHoveredStackId(item.id)}
+                      onMouseLeave={() =>
+                        setHoveredStackId((prev) => (prev === item.id ? null : prev))
+                      }
+                      aria-label={`Show testimonial from ${item.patientDisplayName}`}
+                      data-stack-index={stackIndex}
+                      data-testimonial-id={item.id}
+                      className={`group absolute left-0 top-1/2 flex h-[205px] w-[180px] -translate-y-1/2 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border bg-card p-3 text-left shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:h-[230px] sm:w-[210px] sm:p-4 lg:h-[270px] lg:w-[220px] ${
+                        isFront
+                          ? 'border-primary/50 shadow-elevated'
+                          : 'border-border/90 hover:border-primary/45'
+                      }`}
+                      style={{
+                        zIndex,
+                        transformOrigin: 'left center',
+                        transform: `translate3d(${translateX}px, calc(-50% + ${translateY}px), 0) scale(${scale}) rotateY(${tiltStepDeg}deg)`,
+                        transition: reducedMotion
+                          ? 'none'
+                          : 'transform 450ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease, box-shadow 200ms ease',
+                      }}
+                    >
+                      <div
+                        aria-hidden="true"
+                        className={`h-1 w-full rounded-full ${
+                          isFront ? 'bg-primary' : 'bg-border group-hover:bg-primary/70'
+                        }`}
+                      />
+
+                      {isFront ? (
+                        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
+                          <PatientAvatar
+                            name={item.patientDisplayName}
+                            avatarUrl={item.patientAvatarUrl}
+                            sizeClass="h-14 w-14 sm:h-16 sm:w-16"
+                            textClass="text-base sm:text-lg"
+                          />
+                          <span className="line-clamp-2 text-sm font-bold leading-snug text-navy sm:text-base">
+                            {item.patientDisplayName}
+                          </span>
+                        </div>
+                      ) : (
+                        /* Exposed right strip keeps photo & name readable while stacked behind */
+                        <div className="flex flex-1 flex-col items-end justify-center gap-2 text-right">
+                          <PatientAvatar
+                            name={item.patientDisplayName}
+                            avatarUrl={item.patientAvatarUrl}
+                            sizeClass="h-10 w-10"
+                            textClass="text-xs"
+                          />
+                          <span className="line-clamp-2 w-12 text-[11px] font-bold leading-tight text-navy sm:w-14 sm:text-xs">
+                            {item.patientDisplayName}
+                          </span>
+                        </div>
                       )}
-                    </div>
-                  )}
 
-                  <h3 className="text-base font-bold leading-snug text-navy">{item.title}</h3>
-
-                  {item.content && (
-                    <p className="line-clamp-4 text-sm leading-relaxed text-muted-foreground">
-                      {item.content}
-                    </p>
-                  )}
-                </div>
-
-                <div className="mt-5">
-                  <PatientAuthorRow item={item} />
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
+                      <div className="flex items-center justify-end">
+                        <span className="inline-flex h-1.5 w-8 rounded-full bg-primary/25 transition-colors group-hover:bg-primary" />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       <Dialog
@@ -273,14 +422,8 @@ export function TestimonialsSection({ initialItems }: TestimonialsSectionProps) 
           {activeVideoItem && (
             <>
               <DialogHeader>
-                <DialogTitle className="flex flex-wrap items-center gap-2 pr-6">
-                  <span>{activeVideoItem.title}</span>
-                  {activeVideoItem.isFeatured && (
-                    <Badge variant="teal" className="gap-1">
-                      <Star className="h-3 w-3" aria-hidden="true" />
-                      <span>Featured</span>
-                    </Badge>
-                  )}
+                <DialogTitle className="pr-6 text-navy">
+                  {activeVideoItem.title}
                 </DialogTitle>
                 <DialogDescription>
                   Shared by {activeVideoItem.patientDisplayName}
