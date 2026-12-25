@@ -89,16 +89,20 @@ export const updatePatientProfileSchema = z.object({
   preferredLanguage: z.string().trim().max(30).optional(),
 });
 
+const DATA_IMAGE_URL_REGEX = /^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i;
+const MAX_DATA_IMAGE_URL_LENGTH = 650_000;
+
 export const updateDoctorProfileSetupSchema = z.object({
   fullName: z.string().trim().min(2).max(150).optional(),
   profilePhotoUrl: z
     .string()
     .trim()
-    .max(1000)
-    .refine(
-      (val) => val === '' || /^https?:\/\//i.test(val),
-      'Profile photo URL must start with http:// or https://',
-    )
+    .max(MAX_DATA_IMAGE_URL_LENGTH, 'Profile photo image must be under 475 KB')
+    .refine((val) => {
+      if (val === '') return true;
+      if (/^https?:\/\//i.test(val)) return val.length <= 1000;
+      return DATA_IMAGE_URL_REGEX.test(val);
+    }, 'Profile photo must be a valid PNG/JPG/WebP upload or http(s) image URL')
     .nullable()
     .optional()
     .transform((val) => (val === '' ? null : val)),

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Award,
   Briefcase,
@@ -54,6 +54,10 @@ export function DoctorPublicProfileView({
   isPreview?: boolean;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [profile.profilePhotoUrl]);
 
   return (
     <div className="space-y-6">

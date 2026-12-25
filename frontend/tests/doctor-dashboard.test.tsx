@@ -1,8 +1,9 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import DoctorDashboardPage from '../src/app/doctor/page';
 import DoctorProfilePreviewPage from '../src/app/doctor/preview/page';
+import { ProfilePhotoUpload } from '../src/components/doctor/ProfilePhotoUpload';
 
 const { getDashboardMock, getMyProfileMock } = vi.hoisted(() => ({
   getDashboardMock: vi.fn(),
@@ -146,5 +147,51 @@ describe('Doctor Dashboard & Preview UI', () => {
     expect(screen.getByText('ECG Evaluation')).toBeInTheDocument();
     expect(screen.getByText('2D Echo Screening')).toBeInTheDocument();
     expect(screen.getByText('Lotus Heart Center')).toBeInTheDocument();
+  });
+
+  it('uploads a gallery image in ProfilePhotoUpload, removes it, and rejects invalid formats', async () => {
+    const onChangeMock = vi.fn();
+    const onErrorMock = vi.fn();
+
+    const { rerender } = render(
+      <ProfilePhotoUpload
+        doctorName="Dr. Saleem"
+        value=""
+        onChange={onChangeMock}
+        onError={onErrorMock}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /upload from gallery/i })).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/https:\/\//i)).not.toBeInTheDocument();
+
+    const input = screen.getByLabelText('Upload profile photo from gallery') as HTMLInputElement;
+
+    const badFile = new File(['hello'], 'doc.pdf', { type: 'application/pdf' });
+    fireEvent.change(input, { target: { files: [badFile] } });
+    expect(onErrorMock).toHaveBeenCalledWith(
+      'Please choose a PNG, JPG, or WebP image from your gallery.',
+    );
+
+    const pngFile = new File(['fake-image-bytes'], 'avatar.png', { type: 'image/png' });
+    fireEvent.change(input, { target: { files: [pngFile] } });
+
+    await waitFor(() => {
+      expect(onChangeMock).toHaveBeenCalledWith(expect.stringMatching(/^data:image\/png;base64,/));
+    });
+
+    const uploadedDataUrl = onChangeMock.mock.calls[0]?.[0] as string;
+    rerender(
+      <ProfilePhotoUpload
+        doctorName="Dr. Saleem"
+        value={uploadedDataUrl}
+        onChange={onChangeMock}
+        onError={onErrorMock}
+      />,
+    );
+
+    expect(screen.getByRole('img', { name: 'Dr. Saleem profile photo' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /remove/i }));
+    expect(onChangeMock).toHaveBeenLastCalledWith('');
   });
 });

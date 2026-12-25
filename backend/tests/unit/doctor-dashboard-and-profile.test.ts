@@ -54,6 +54,16 @@ describe('Doctor Profile Schemas', () => {
       profilePhotoUrl: 'https://cdn.example.com/dr.jpg',
     });
     expect(valid.success).toBe(true);
+
+    const validDataUrl = updateDoctorProfileSetupSchema.safeParse({
+      profilePhotoUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    });
+    expect(validDataUrl.success).toBe(true);
+
+    const rejectedSvg = updateDoctorProfileSetupSchema.safeParse({
+      profilePhotoUrl: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
+    });
+    expect(rejectedSvg.success).toBe(false);
   });
 
   it('validates qualification, specialization sync, and service schemas', () => {

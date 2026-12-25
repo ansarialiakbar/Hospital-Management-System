@@ -7,6 +7,7 @@ import type { DoctorCatalogData, DoctorFullProfile } from '@hms/shared';
 import { AuthGuard } from '@/components/AuthGuard';
 import { PortalShell } from '@/components/PortalShell';
 import { useToast } from '@/components/ToastProvider';
+import { ProfilePhotoUpload } from '@/components/doctor/ProfilePhotoUpload';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -358,13 +359,13 @@ export default function DoctorProfileManagementPage() {
                       />
                     </FormField>
 
-                    <FormField label="Profile Photo URL (Optional)" htmlFor="doc-photo-url">
-                      <Input
-                        id="doc-photo-url"
-                        type="url"
+                    <FormField label="Profile Photo (Optional)" htmlFor="doc-photo-upload">
+                      <ProfilePhotoUpload
+                        id="doc-photo-upload"
+                        doctorName={fullName}
                         value={profilePhotoUrl}
-                        onChange={(e) => setProfilePhotoUrl(e.target.value)}
-                        placeholder="https://example.com/doctor-photo.jpg"
+                        onChange={setProfilePhotoUrl}
+                        onError={(msg) => toast.error('Photo upload failed', msg)}
                       />
                     </FormField>
 
