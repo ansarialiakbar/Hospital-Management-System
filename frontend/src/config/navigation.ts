@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Stethoscope,
   UserCircle2,
+  Video,
 } from 'lucide-react';
 import type { AuthMeResponse, UserRole } from '@hms/shared';
 
@@ -38,6 +39,11 @@ export const ADMIN_NAV_SECTIONS: SidebarNavSection[] = [
         label: 'Admin Console',
         icon: ShieldCheck,
         exact: true,
+      },
+      {
+        href: '/admin/testimonials',
+        label: 'Testimonials',
+        icon: Video,
       },
     ],
   },

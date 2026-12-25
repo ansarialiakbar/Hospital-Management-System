@@ -131,6 +131,10 @@ describe('Role-Based Dashboard Sidebar Architecture', () => {
     expect(adminLink).toHaveAttribute('href', '/admin');
     expect(adminLink).toHaveAttribute('aria-current', 'page');
 
+    expect(screen.getByRole('link', { name: 'Testimonials' })).toHaveAttribute(
+      'href',
+      '/admin/testimonials',
+    );
     expect(screen.getByRole('link', { name: 'Find Doctors' })).toHaveAttribute('href', '/doctors');
     expect(screen.queryByRole('link', { name: 'Availability' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Payments & Receipts' })).not.toBeInTheDocument();
