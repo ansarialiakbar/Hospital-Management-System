@@ -94,54 +94,49 @@ export default function AdminPortalPage() {
           </Button>
         }
       >
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-          <aside className="w-full shrink-0 lg:sticky lg:top-20 lg:w-64">
-            <Card className="p-2">
-              <div className="hidden px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground lg:block">
-                Administration
-              </div>
-              <nav
-                aria-label="Admin sections"
-                className="flex gap-1.5 overflow-x-auto lg:flex-col lg:gap-1"
-              >
-                {ADMIN_TABS.map((tab) => {
-                  const Icon = tab.icon;
-                  const active = activeTab === tab.id;
-                  const badgeCount = getTabBadgeCount(tab.id);
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      aria-label={tab.label}
-                      aria-current={active ? 'page' : undefined}
-                      onClick={() => setActiveTab(tab.id)}
-                      className={cn(
-                        'flex min-h-[40px] shrink-0 items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                        active
-                          ? 'bg-navy text-navy-foreground shadow-sm'
-                          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                      )}
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Icon className={cn('h-4 w-4 shrink-0', active && 'text-teal-300')} />
-                        <span className="whitespace-nowrap">{tab.label}</span>
-                      </span>
-                      {badgeCount > 0 && (
-                        <Badge
-                          variant={active ? 'teal' : 'warning'}
-                          className="px-1.5 py-0 text-[10px] tabular-nums"
-                        >
-                          {badgeCount}
-                        </Badge>
-                      )}
-                    </button>
-                  );
-                })}
-              </nav>
-            </Card>
-          </aside>
+        <div className="space-y-5">
+          <Card className="p-2">
+            <nav
+              aria-label="Admin sections"
+              className="flex gap-1.5 overflow-x-auto"
+            >
+              {ADMIN_TABS.map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                const badgeCount = getTabBadgeCount(tab.id);
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    aria-label={tab.label}
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={cn(
+                      'flex min-h-[40px] shrink-0 items-center justify-between gap-2 rounded-lg px-3.5 py-2 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      active
+                        ? 'bg-navy text-navy-foreground shadow-sm'
+                        : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                    )}
+                  >
+                    <span className="flex items-center gap-2">
+                      <Icon className={cn('h-4 w-4 shrink-0', active && 'text-teal-300')} />
+                      <span className="whitespace-nowrap">{tab.label}</span>
+                    </span>
+                    {badgeCount > 0 && (
+                      <Badge
+                        variant={active ? 'teal' : 'warning'}
+                        className="px-1.5 py-0 text-[10px] tabular-nums"
+                      >
+                        {badgeCount}
+                      </Badge>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </Card>
 
-          <div className="min-w-0 flex-1 space-y-5">
+          <div className="min-w-0 space-y-5">
             {error && (
               <Alert variant="destructive">
                 <AlertDescription>{error}</AlertDescription>
