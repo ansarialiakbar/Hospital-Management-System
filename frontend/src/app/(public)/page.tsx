@@ -12,6 +12,7 @@ import {
 import { PublicFooter } from '@/components/PublicFooter';
 import { PublicHeader } from '@/components/PublicHeader';
 import { AboutSection } from '@/components/public/AboutSection';
+import { SpecialtiesSection } from '@/components/public/SpecialtiesSection';
 import { TestimonialsSection } from '@/components/public/TestimonialsSection';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -168,6 +169,8 @@ export default function HomePage() {
             </CardContent>
           </Card>
         </section>
+
+        <SpecialtiesSection />
 
         <AboutSection />
 

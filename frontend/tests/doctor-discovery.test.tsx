@@ -18,6 +18,7 @@ const {
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  usePathname: () => '/doctors',
 }));
 
 vi.mock('@/hooks/useAuth', () => ({
@@ -148,5 +149,18 @@ describe('Doctor Search & Public Profile UI', () => {
     expect(screen.getByText('Available')).toBeInTheDocument();
     expect(await screen.findByText('Morning Session')).toBeInTheDocument();
     expect(screen.getAllByText(/10:00 am – 12:00 pm/i).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('initializes specialization filter from the URL query parameter on /doctors', async () => {
+    window.history.replaceState(null, '', '/doctors?specialization=cardiology');
+    listPublicDoctorsMock.mockClear();
+
+    render(<PublicDoctorsDirectoryPage />);
+
+    expect(await screen.findByText('Dr. Rohan Cardio')).toBeInTheDocument();
+    expect(listPublicDoctorsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ specialization: 'cardiology' }),
+    );
+    window.history.replaceState(null, '', '/');
   });
 });

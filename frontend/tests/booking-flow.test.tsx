@@ -39,6 +39,7 @@ const {
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: pushMock, replace: vi.fn() }),
+  usePathname: () => '/doctors/dr-test',
 }));
 
 vi.mock('next/link', () => ({

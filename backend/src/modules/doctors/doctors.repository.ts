@@ -284,6 +284,50 @@ export class DoctorsRepository {
     return { specializations, services };
   }
 
+  async listPublicSpecializations(options: { hasDoctors?: boolean } = {}): Promise<SpecializationItem[]> {
+    const rows = await db('specializations as s')
+      .where('s.is_active', true)
+      .select<
+        Array<{
+          id: string;
+          name: string;
+          slug: string;
+          description: string | null;
+          icon: string | null;
+          doctor_count: string | number;
+        }>
+      >(
+        's.id',
+        's.name',
+        's.slug',
+        's.description',
+        's.icon',
+        db.raw(
+          `(
+            SELECT COUNT(DISTINCT ds.doctor_id)
+            FROM doctor_specializations ds
+            INNER JOIN doctors d ON d.id = ds.doctor_id
+            INNER JOIN users u ON u.id = d.user_id
+            WHERE ds.specialization_id = s.id
+              AND d.approval_status = 'APPROVED'
+              AND u.is_active = true
+          ) AS doctor_count`,
+        ),
+      )
+      .orderBy('s.name', 'asc');
+
+    const mapped: SpecializationItem[] = rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+      description: row.description,
+      icon: row.icon,
+      doctorCount: Number(row.doctor_count ?? 0),
+    }));
+
+    return options.hasDoctors ? mapped.filter((item) => (item.doctorCount ?? 0) > 0) : mapped;
+  }
+
   async listQualifications(doctorId: string): Promise<DoctorQualificationItem[]> {
     const rows = await db('doctor_qualifications')
       .where({ doctor_id: doctorId })

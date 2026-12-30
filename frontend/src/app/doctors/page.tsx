@@ -46,6 +46,18 @@ export default function PublicDoctorsDirectoryPage() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [filtersInitialized, setFiltersInitialized] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const specParam = params.get('specialization')?.trim();
+      if (specParam) {
+        setSpecialization(specParam);
+      }
+    }
+    setFiltersInitialized(true);
+  }, []);
 
   useEffect(() => {
     void doctorService
@@ -101,8 +113,9 @@ export default function PublicDoctorsDirectoryPage() {
   ]);
 
   useEffect(() => {
+    if (!filtersInitialized) return;
     void loadDoctors();
-  }, [loadDoctors]);
+  }, [filtersInitialized, loadDoctors]);
 
   const handleFilterSubmit = (e: React.FormEvent) => {
     e.preventDefault();

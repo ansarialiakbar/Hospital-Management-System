@@ -22,6 +22,7 @@ import type {
   PublicDoctorsQueryInput,
   RefundStatus,
   SlotStatus,
+  SpecializationItem,
   UpdateDoctorProfileSetupInput,
   UpdateDoctorServiceInput,
 } from '@hms/shared';
@@ -65,6 +66,12 @@ export class DoctorsService {
 
   async getCatalog(): Promise<DoctorCatalogData> {
     return doctorsRepository.getCatalogData();
+  }
+
+  async listPublicSpecializations(
+    options: { hasDoctors?: boolean } = {},
+  ): Promise<SpecializationItem[]> {
+    return doctorsRepository.listPublicSpecializations(options);
   }
 
   async syncSpecializations(

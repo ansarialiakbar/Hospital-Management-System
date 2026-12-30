@@ -109,8 +109,9 @@ export const doctorService = {
       body: JSON.stringify(input),
     });
   },
-  listSpecializations() {
-    return apiFetch<SpecializationItem[]>('/doctors/specializations');
+  listSpecializations(options: { hasDoctors?: boolean } = {}) {
+    const qs = options.hasDoctors ? '?hasDoctors=true' : '';
+    return apiFetch<SpecializationItem[]>(`/doctors/specializations${qs}`);
   },
   listPublicLocations() {
     return apiFetch<Array<{ city: string; state: string }>>('/doctors/locations');

@@ -1,12 +1,19 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import HomePage from '@/app/(public)/page';
 import ContactPage from '@/app/(public)/contact/page';
 import RefundPolicyPage from '@/app/(public)/refund-policy/page';
 import { PublicFooter } from '@/components/PublicFooter';
+import { PublicHeader } from '@/components/PublicHeader';
 import { AboutSection } from '@/components/public/AboutSection';
+import { SpecialtiesSection } from '@/components/public/SpecialtiesSection';
+import { doctorService } from '@/services/doctor.service';
 import { siteService } from '@/services/site.service';
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/',
+}));
 
 vi.mock('next/link', () => ({
   default: ({
@@ -171,5 +178,102 @@ describe('About Us Section & Public Footer', () => {
     );
     expect(screen.getByText('101 Health Plaza, Pune')).toBeInTheDocument();
     vi.restoreAllMocks();
+  });
+
+  it('renders SpecialtiesSection dynamically with doctor counts, Explore Doctors links, and View All toggle', async () => {
+    const sampleSpecialties = [
+      'Cardiology',
+      'Dermatology',
+      'Orthopedics',
+      'Neurology',
+      'Pediatrics',
+      'Gynecology',
+      'Dentistry',
+      'Ophthalmology',
+      'ENT',
+      'General Medicine',
+    ].map((name, idx) => ({
+      id: `spec-${idx + 1}`,
+      name,
+      slug: name.toLowerCase().replace(/\s+/g, '-'),
+      description: `${name} consultation and specialist care.`,
+      icon: null,
+      doctorCount: idx,
+    }));
+
+    const spy = vi
+      .spyOn(doctorService, 'listSpecializations')
+      .mockResolvedValue(sampleSpecialties);
+
+    render(<SpecialtiesSection />);
+
+    const section = screen.getByRole('region', { name: 'Our Specialties' });
+    expect(section).toHaveAttribute('id', 'specialties');
+
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalledWith();
+      expect(within(section).getByRole('heading', { name: 'Cardiology' })).toBeInTheDocument();
+    });
+
+    // Initially capped at 8 cards; 9th (ENT) hidden until expanded
+    expect(within(section).queryByRole('heading', { name: 'ENT' })).not.toBeInTheDocument();
+    const cardioLink = within(section).getAllByRole('link', { name: /explore doctors/i })[0];
+    expect(cardioLink).toHaveAttribute('href', '/doctors?specialization=cardiology');
+    // doctorCount 0 (Cardiology) omits count badge; doctorCount 1 (Dermatology) shows '1 Doctor'
+    expect(within(section).queryByText('0 Doctors')).not.toBeInTheDocument();
+    expect(within(section).getByText('1 Doctor')).toBeInTheDocument();
+
+    fireEvent.click(within(section).getByRole('button', { name: /view all specialties \(10\)/i }));
+    expect(within(section).getByRole('heading', { name: 'ENT' })).toBeInTheDocument();
+    expect(within(section).getByRole('heading', { name: 'General Medicine' })).toBeInTheDocument();
+    spy.mockRestore();
+  });
+
+  it('renders a polished empty state in SpecialtiesSection when no specialties have registered doctors', async () => {
+    const spy = vi.spyOn(doctorService, 'listSpecializations').mockResolvedValue([]);
+
+    render(<SpecialtiesSection />);
+
+    await waitFor(() => {
+      expect(screen.getByText('No specialties available yet')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('link', { name: /browse doctors/i })).toHaveAttribute(
+      'href',
+      '/doctors',
+    );
+    spy.mockRestore();
+  });
+
+  it('replaces Services with Specialties in desktop and mobile PublicHeader nav and smooth-scrolls to #specialties', () => {
+    const scrollIntoViewMock = vi.fn();
+    const target = document.createElement('section');
+    target.id = 'specialties';
+    target.scrollIntoView = scrollIntoViewMock;
+    document.body.appendChild(target);
+
+    try {
+      window.history.replaceState(null, '', '/');
+      render(<PublicHeader />);
+
+      const desktopNav = screen.getByRole('navigation', { name: 'Public navigation' });
+      expect(within(desktopNav).queryByRole('link', { name: 'Services' })).not.toBeInTheDocument();
+      const specialtiesLinks = within(desktopNav).getAllByRole('link', { name: 'Specialties' });
+      expect(specialtiesLinks).toHaveLength(1);
+      expect(specialtiesLinks[0]).toHaveAttribute('href', '/#specialties');
+
+      fireEvent.click(specialtiesLinks[0]!);
+      expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+      expect(specialtiesLinks[0]).toHaveAttribute('aria-current', 'location');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+      const mobileDialog = screen.getByRole('dialog');
+      expect(within(mobileDialog).queryByRole('link', { name: 'Services' })).not.toBeInTheDocument();
+      expect(within(mobileDialog).getByRole('link', { name: 'Specialties' })).toHaveAttribute(
+        'href',
+        '/#specialties',
+      );
+    } finally {
+      target.remove();
+    }
   });
 });

@@ -7,6 +7,7 @@ export interface SpecializationItem {
   slug: string;
   description: string | null;
   icon: string | null;
+  doctorCount?: number;
 }
 
 export interface CatalogServiceItem {

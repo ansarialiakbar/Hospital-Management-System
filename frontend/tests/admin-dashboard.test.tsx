@@ -9,6 +9,9 @@ const {
   decideDoctorApprovalMock,
   listPatientsMock,
   listSpecializationsMock,
+  createSpecializationMock,
+  updateSpecializationMock,
+  deleteSpecializationMock,
   listServicesMock,
   listClinicsMock,
   listAppointmentsMock,
@@ -22,6 +25,9 @@ const {
   decideDoctorApprovalMock: vi.fn(),
   listPatientsMock: vi.fn(),
   listSpecializationsMock: vi.fn(),
+  createSpecializationMock: vi.fn(),
+  updateSpecializationMock: vi.fn(),
+  deleteSpecializationMock: vi.fn(),
   listServicesMock: vi.fn(),
   listClinicsMock: vi.fn(),
   listAppointmentsMock: vi.fn(),
@@ -76,6 +82,9 @@ vi.mock('@/services/admin.service', () => ({
     decideDoctorApproval: decideDoctorApprovalMock,
     listPatients: listPatientsMock,
     listSpecializations: listSpecializationsMock,
+    createSpecialization: createSpecializationMock,
+    updateSpecialization: updateSpecializationMock,
+    deleteSpecialization: deleteSpecializationMock,
     listServices: listServicesMock,
     listClinics: listClinicsMock,
     listAppointments: listAppointmentsMock,
@@ -261,6 +270,87 @@ describe('Admin Dashboard UI', () => {
         email: 'care@hms.local',
         address: '22 Health Ave',
       });
+    });
+  });
+
+  it('adds, edits, and removes specialties from Clinics & Catalog tab', async () => {
+    listSpecializationsMock.mockResolvedValue([
+      {
+        id: 'spec-1',
+        name: 'Gynecology',
+        slug: 'gynecology',
+        description: 'Women health care',
+        icon: 'gynecology',
+        isActive: true,
+        doctorCount: 0,
+        createdAt: '2026-12-30T00:00:00.000Z',
+      },
+      {
+        id: 'spec-2',
+        name: 'Cardiology',
+        slug: 'cardiology',
+        description: 'Heart care',
+        icon: 'heart',
+        isActive: true,
+        doctorCount: 2,
+        createdAt: '2026-12-30T00:00:00.000Z',
+      },
+    ]);
+    createSpecializationMock.mockResolvedValue({});
+    updateSpecializationMock.mockResolvedValue({});
+    deleteSpecializationMock.mockResolvedValue({ deleted: true });
+
+    render(<AdminPortalPage />);
+
+    await screen.findByText('13 / 14 active');
+    fireEvent.click(screen.getByRole('button', { name: 'Clinics & Catalog' }));
+
+    expect(await screen.findByText('Gynecology')).toBeInTheDocument();
+
+    // Add new specialty with icon and description
+    fireEvent.change(screen.getByLabelText(/name/i), { target: { value: 'Dentistry' } });
+    fireEvent.change(screen.getByLabelText('Icon'), { target: { value: 'dentistry' } });
+    fireEvent.change(screen.getByLabelText('Description'), {
+      target: { value: 'Oral and dental healthcare' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Specialty' }));
+
+    await waitFor(() => {
+      expect(createSpecializationMock).toHaveBeenCalledWith({
+        name: 'Dentistry',
+        description: 'Oral and dental healthcare',
+        icon: 'dentistry',
+        isActive: true,
+      });
+    });
+
+    // Edit existing specialty
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Gynecology' }));
+    const editName = await screen.findByLabelText(/name/i, { selector: '#edit-spec-name' });
+    fireEvent.change(editName, { target: { value: 'Gynecology & Obstetrics' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    await waitFor(() => {
+      expect(updateSpecializationMock).toHaveBeenCalledWith('spec-1', {
+        name: 'Gynecology & Obstetrics',
+        description: 'Women health care',
+        icon: 'gynecology',
+        isActive: true,
+      });
+    });
+
+    // Assigned specialty (doctorCount > 0) warns and hides delete confirm button
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Cardiology' }));
+    expect(await screen.findByText(/cannot be deleted/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Specialty' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    // Unassigned specialty (doctorCount === 0) deletes cleanly after confirm
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Gynecology' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove Specialty' }));
+
+    await waitFor(() => {
+      expect(deleteSpecializationMock).toHaveBeenCalledWith('spec-1');
     });
   });
 });

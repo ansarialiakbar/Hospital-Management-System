@@ -6,9 +6,10 @@ import { availabilityService } from '../availability/availability.service';
 import { doctorsService } from './doctors.service';
 
 export class PublicDoctorsController {
-  async listSpecializations(_req: Request, res: Response): Promise<void> {
-    const catalog = await doctorsService.getCatalog();
-    sendSuccess(res, catalog.specializations);
+  async listSpecializations(req: Request, res: Response): Promise<void> {
+    const hasDoctors = req.query.hasDoctors === 'true';
+    const specializations = await doctorsService.listPublicSpecializations({ hasDoctors });
+    sendSuccess(res, specializations);
   }
 
   async listLocations(_req: Request, res: Response): Promise<void> {
