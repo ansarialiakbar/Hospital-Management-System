@@ -43,7 +43,7 @@ export default function HomePage() {
               <Button asChild size="lg">
                 <Link href="/doctors">
                   <Search className="h-4 w-4" />
-                  <span>Browse Doctors</span>
+                  <span>Book an Appointment</span>
                 </Link>
               </Button>
               <Button asChild variant="navy" size="lg">
@@ -191,7 +191,7 @@ export default function HomePage() {
               <Button asChild size="lg">
                 <Link href="/doctors">
                   <Search className="h-4 w-4" aria-hidden="true" />
-                  <span>Find a Doctor</span>
+                  <span>Book an Appointment</span>
                 </Link>
               </Button>
               <Button
